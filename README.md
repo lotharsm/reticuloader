@@ -1,5 +1,9 @@
 # Reticuloader
 
+> [!CAUTION]
+> **Reticuloader is experimental.** It is still being tested and may not work on every install. Back up your
+> `Saved Games\Electronic Arts\The Sims 25` folder before you use it.
+
 > **Choose your expansion packs before you start the game for the first time.** Once the game has run with a pack or
 > the Deluxe content, it can never be switched off again (your saves depend on it). On an install that has already
 > been played with everything, Reticuloader can only offer "All packs" with the Deluxe content.
