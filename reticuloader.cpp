@@ -221,10 +221,10 @@ static const wchar_t* Setup() {
     wchar_t buf[64] = {};
     GetPrivateProfileStringW(L"choice", L"up_to", L"", buf, 64, g_ini.c_str());
     int level = ChoiceLevel(buf, (int)GetPrivateProfileIntW(L"choice", L"level", kNoChoice, g_ini.c_str()));
-    if (level == kNoChoice) {
-        Log(L"no choice ([choice] up_to= in reticuloader.ini missing or empty): all packs, nothing changed");
-        return nullptr;
-    }
+    if (GetFileAttributesW(g_ini.c_str()) == INVALID_FILE_ATTRIBUTES)
+        return L"reticuloader.ini is missing: put it next to Sims.exe (up_to = all for every pack).";
+    if (level == kNoChoice)  // never every pack by accident: a lost or emptied choice is not a choice
+        return L"[choice] up_to= in reticuloader.ini is missing or empty: set base, ll, hp, hd, vc, ul, ss or all.";
     if (level == kBadChoice)
         return L"[choice] up_to= in reticuloader.ini is not one of base, ll, hp, hd, vc, ul, ss, all (or the level= "
                L"the launcher saved is not 0 to 7).";

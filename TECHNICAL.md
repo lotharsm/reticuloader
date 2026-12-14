@@ -17,10 +17,12 @@ lacks fails only when it is called. The names come from the system DLL's export 
 a later Windows that adds a name imported by one of its own DLLs would need that name added.
 
 **The choice** is `[choice] up_to=` (`base`, `ll`, `hp`, `hd`, `vc`, `ul`, `ss`, `all`) and `deluxe=` (1 if missing).
-Without `up_to` (missing or empty) nothing is changed: the game starts as without Reticuloader. A choice below the packs
-the game has run with is raised to them (a log line). An `up_to` that is none of the names stops the game. Without
-`up_to`, a `[choice] level=` (0 for the base game to 7 for all packs, as the launcher exe before the DLL saved it) is
-taken instead, so a choice made there never turns into all packs.
+A choice below the packs the game has run with is raised to them (a log line). An `up_to` that is none of the names
+stops the game, and so do a missing `reticuloader.ini` and a missing or empty `up_to`: a lost choice must not turn into
+every pack (`up_to = all` asks for that). The `reticuloader.ini` in the repository is the one to ship: `up_to = base`,
+`deluxe = 0`, so a forgotten edit starts the base game, never packs. Without `up_to`, a `[choice] level=` (0 for the
+base game to 7 for all packs, as the launcher exe before the DLL saved it) is taken instead, so a choice made there
+never turns into all packs.
 
 **Reticulayer and SimsModLoader** use other names (`msvfw32.dll` or `version.dll`, and `winmm.dll`). Reticuloader and
 Reticulayer both hook `EnumDisplayDevicesA` and `EnumDisplaySettingsA` in the game's import table; each keeps the
@@ -28,6 +30,8 @@ slot's previous value and calls it, so the order they load in does not matter. B
 code before they patch it (below).
 
 **Proton / Wine** (not tested): Wine loads its built-in `dwmapi.dll` unless `WINEDLLOVERRIDES="dwmapi=n,b"` is set.
+Then Reticuloader is not loaded at all and the game runs with every pack; the same goes for Windows if `dwmapi.dll` is
+deleted. Nothing in a DLL that is not loaded can prevent that.
 
 ## Expansion packs
 
@@ -117,7 +121,7 @@ content. "All packs" without it starts the game with `-ep` and everything but `d
 With fewer packs than all, a failure must not let the game run with every pack (that would lock all packs for good).
 So Reticuloader ends the game, with the reason in a message box and in `reticuloader.log`, before it reads its options
 (at its first command-line read; nothing is shown at DllMain, under the loader lock) or before its neighbourhood opens:
-- if `up_to` is not one of the names (or `level=` not 0 to 7);
+- if `reticuloader.ini` is missing, or `up_to` is missing, empty or not one of the names (or `level=` not 0 to 7);
 - if the command line already has an `-ep` option (from the Steam launch options; the game would take the first);
 - if the list is not found in `Sims.exe`, or the entry in the game is not as in the file;
 - if the import table has no `GetCommandLineA`/`W` to hook (then it ends at DllMain, with the log line only), or no
@@ -126,10 +130,13 @@ So Reticuloader ends the game, with the reason in a message box and in `reticulo
 - at the first display call: if the game has not read its command line through the hooks (the option never reached
   it), or the code patches fail.
 
+The code patches can only be missed without a stop if the game never makes either display call before its neighbourhood
+opens (in 1.10.7 it makes them at start, long before): then it would crash there, with the chosen mask already in place,
+so no pack is locked by it.
+
 The game is started by Steam as always, so the DRM's check for Steam needs nothing from Reticuloader; started outside
-Steam, the DRM restarts it through Steam, and the DLL does the same again in the new process.
-When the game exits normally, Reticuloader compares `SIMS_GAME_EDITION` with the mask chosen and writes the result to
-`reticuloader.log`.
+Steam, the DRM restarts it through Steam, and the DLL does the same again in the new process. When the game exits
+normally, Reticuloader compares `SIMS_GAME_EDITION` with the mask chosen and writes the result to `reticuloader.log`.
 
 Not covered: saves played with more packs on another computer and brought here (Steam Cloud, a copy) without that
 computer's registry value. Only reading the saves themselves could find those packs.
@@ -160,10 +167,12 @@ from Windows' ucrtbase.dll, so nothing has to be installed.
 
 In a copy of the game (Steam running, the copy's `Sims.exe` started directly, the registry value and the saves moved
 away first, restored after each run): `base` reached the original neighbourhood with mask 0; `vc` with `deluxe=1`
-reached it with mask 31 (Downtown and Vacation on, Studio Town and Magic Town off); no `up_to` started with every pack
-(255, nothing changed); `up_to=bogus` stopped at the message box, before the game wrote any mask; an ini with only the
-launcher's `level=0` started the base game (mask 0). Reticulayer's proxy was installed in the copy: its `fast_sprites`
-and `res_1080_15x` were applied as without Reticuloader.
+reached it with mask 31 (Downtown and Vacation on, Studio Town and Magic Town off); `up_to=bogus` stopped at the message
+box, before the game wrote any mask; an ini with only the launcher's `level=0` started the base game (mask 0); the
+repository's `reticuloader.ini` as it is started the base game (mask 0). These stopped at the message box with no frame
+drawn and no mask written: no `reticuloader.ini`; a build forced to fail the code patches; a build whose command-line
+hooks did not mark the option as read (as if the game had read its command line another way). Reticulayer's proxy was
+installed in the copy: its `fast_sprites` and `res_1080_15x` were applied as without Reticuloader.
 
 ## Not tested
 
@@ -172,7 +181,6 @@ and `res_1080_15x` were applied as without Reticuloader.
   whole mask to object scripts, and whether one reacts to the missing bit is unknown.
 - The game started from Steam (every run above started the copy's `Sims.exe` directly), the Steam overlay, themed
   windows and anything else that calls `dwmapi` through the DLL in the game.
-- The stops for a failed code patch and for an option that never reached the game.
 - SimsModLoader next to Reticuloader (it was not installed in the copy).
 - Other Windows versions and Proton. Reading the ini, the registry and the saves folder runs in DllMain, under the
   loader lock; that worked here but is not checked elsewhere.

@@ -86,8 +86,8 @@ static int LevelFromName(const wchar_t* s) {
 }
 
 // The level chosen in reticuloader.ini: [choice] up_to= by name, else [choice] level= (0 to kAllLevel), which the
-// launcher exe (before the DLL) saved: a choice made there must not turn into all packs. kNoChoice: neither (all packs, nothing
-// changed); kBadChoice: a value that is none of them.
+// launcher exe (before the DLL) saved: a choice made there must not turn into all packs. kNoChoice: neither (the game is
+// stopped); kBadChoice: a value that is none of them.
 static const int kNoChoice = -1, kBadChoice = -2;
 static int ChoiceLevel(const wchar_t* upTo, int oldLevel) {
     if (upTo[wcsspn(upTo, L" \t")]) return LevelFromName(upTo) >= 0 ? LevelFromName(upTo) : kBadChoice;
