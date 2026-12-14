@@ -4,9 +4,10 @@ How Reticuloader works, what it checks, and how it is built and tested. The shor
 
 ## The DLL
 
-One 32-bit `dwmapi.dll` (kernel32, user32 and advapi32 only). Placed next to `Sims.exe`, it is loaded as the game's
-`dwmapi.dll` before the game's own code runs. It reads `reticuloader.ini` next to `Sims.exe` and writes there only its
-record (`[packs] used=`) and `reticuloader.log` (new at every start). Loaded by any other exe it only passes dwmapi on.
+One 32-bit `dwmapi.dll` (Windows' own DLLs only: kernel32, user32, advapi32, shell32, ole32, ntdll and the C runtime in
+ucrtbase). Placed next to `Sims.exe`, it is loaded as the game's `dwmapi.dll` before the game's own code runs. It reads
+`reticuloader.ini` next to `Sims.exe` and writes there only its record (`[packs] used=`) and `reticuloader.log` (new at
+every start). Loaded by any other exe it only passes dwmapi on.
 
 **Passing dwmapi on.** Once loaded, this file is the `dwmapi.dll` of every module in the game, Windows' own DLLs too,
 and some of them import by ordinal. So it exports every name of the system `dwmapi.dll` (44 on Windows 11, at ordinals
@@ -17,7 +18,9 @@ a later Windows that adds a name imported by one of its own DLLs would need that
 
 **The choice** is `[choice] up_to=` (`base`, `ll`, `hp`, `hd`, `vc`, `ul`, `ss`, `all`) and `deluxe=` (1 if missing).
 Without `up_to` (missing or empty) nothing is changed: the game starts as without Reticuloader. A choice below the packs
-the game has run with is raised to them (a log line). An `up_to` that is none of the names stops the game.
+the game has run with is raised to them (a log line). An `up_to` that is none of the names stops the game. Without
+`up_to`, a `[choice] level=` (0 for the base game to 7 for all packs, as the launcher exe before the DLL saved it) is
+taken instead, so a choice made there never turns into all packs.
 
 **Reticulayer and SimsModLoader** use other names (`msvfw32.dll` or `version.dll`, and `winmm.dll`). Reticuloader and
 Reticulayer both hook `EnumDisplayDevicesA` and `EnumDisplaySettingsA` in the game's import table; each keeps the
@@ -74,17 +77,16 @@ without Unleashed, cannot occur with the cut-off.
 mask partly as a number (`mask >= 4` and the like), so a gap would load parts of a pack that is off, and pets and
 careers expect packs to be switched off from the top (Makin' Magic, then Superstar, then Unleashed).
 
-**Deluxe is not a pack**, so it is a setting of its own (`deluxe=`), not a level. Bit 0x10 (`GameData\RangerD.iff`, `-ep` code
-`de`, which also sets Livin' Large) switches on the Deluxe Edition's content in `Deluxe\Deluxe.far`: 19 objects, 54
-clothes, 13 floors, 31 walls and its sounds. All ten places in the game that test the bit load that content or add
-its page to the credits; none changes how the game runs. Apart from bit tests, the game reads the mask as a number
-only as `> 0`, `>= 4`, `>= 0x20` and `>= 0x40` (and prints it), so leaving the content out under later packs changes
-none of them. Switching it on below Hot Date would: Deluxe's bit alone passes `>= 4`, which
-loads the content Hot Date and later packs share (`ExpansionShared`: sounds, clothes, objects). So the setting
-counts from Hot Date up (below, the content is always off), and is on by default, as the game starts. Once the game
-has run with the content, it stays on, and the lowest level is Hot Date. Switching it on later is
-allowed: like a pack added later, that adds content. "All packs" without it starts the game with `-ep` and everything
-but `de` (mask 0xEF).
+**Deluxe is not a pack**, so it is a setting of its own (`deluxe=`), not a level. Bit 0x10 (`GameData\RangerD.iff`,
+`-ep` code `de`, which also sets Livin' Large) switches on the Deluxe Edition's content in `Deluxe\Deluxe.far`: 19
+objects, 54 clothes, 13 floors, 31 walls and its sounds. All ten places in the game that test the bit load that content
+or add its page to the credits; none changes how the game runs. Apart from bit tests, the game reads the mask as a
+number only as `> 0`, `>= 4`, `>= 0x20` and `>= 0x40` (and prints it), so leaving the content out under later packs
+changes none of them. Switching it on below Hot Date would: Deluxe's bit alone passes `>= 4`, which loads the content
+Hot Date and later packs share (`ExpansionShared`: sounds, clothes, objects). So the setting counts from Hot Date up
+(below, the content is always off), and is on by default, as the game starts. Once the game has run with the content, it
+stays on, and the lowest level is Hot Date. Switching it on later is allowed: like a pack added later, that adds
+content. "All packs" without it starts the game with `-ep` and everything but `de` (mask 0xEF).
 
 **Why from Hot Date up, and what is not known.** The limit is the safe side, not a proven boundary:
 - The game's numeric checks assume the bits come in release order, and the Deluxe Edition (autumn 2002) came after
@@ -115,7 +117,7 @@ but `de` (mask 0xEF).
 With fewer packs than all, a failure must not let the game run with every pack (that would lock all packs for good).
 So Reticuloader ends the game, with the reason in a message box and in `reticuloader.log`, before it reads its options
 (at its first command-line read; nothing is shown at DllMain, under the loader lock) or before its neighbourhood opens:
-- if `up_to` is not one of the names;
+- if `up_to` is not one of the names (or `level=` not 0 to 7);
 - if the command line already has an `-ep` option (from the Steam launch options; the game would take the first);
 - if the list is not found in `Sims.exe`, or the entry in the game is not as in the file;
 - if the import table has no `GetCommandLineA`/`W` to hook (then it ends at DllMain, with the log line only), or no
@@ -139,9 +141,10 @@ Tools, with the C++ x86 tools; found with vswhere). Hybrid CRT: the VC runtime i
 from Windows' ucrtbase.dll, so nothing has to be installed.
 
 `test.bat` runs `lotest`, which never starts the game. It tests:
-- levels, masks and start options with and without the Deluxe content (dropped below Hot Date; once used, Hot Date
-  is the lowest level), the ini's level names, the choice raised to the packs used, the log's texts, the guard's rules (a lost registry value with saves present
-  counts as all packs), and the check for an `-ep` already on the command line;
+- levels, masks and start options with and without the Deluxe content (dropped below Hot Date; once used, Hot Date is
+  the lowest level), the ini's level names and the launcher's `level=`, the choice raised to the packs used, the log's
+  texts, the guard's rules (a lost registry value with saves present counts as all packs), and the check for an `-ep`
+  already on the command line;
 - the search for the start option list on a made-up exe: found as placed, and refused when the list is there twice, the
   entry does not follow `skip_intro`, a second pointer to `crashtest` exists, `ep` or the PE header is missing, or
   `crashtest` is there twice;
@@ -158,12 +161,18 @@ from Windows' ucrtbase.dll, so nothing has to be installed.
 In a copy of the game (Steam running, the copy's `Sims.exe` started directly, the registry value and the saves moved
 away first, restored after each run): `base` reached the original neighbourhood with mask 0; `vc` with `deluxe=1`
 reached it with mask 31 (Downtown and Vacation on, Studio Town and Magic Town off); no `up_to` started with every pack
-(255, nothing changed); `up_to=bogus` stopped at the message box, before the game wrote any mask.
+(255, nothing changed); `up_to=bogus` stopped at the message box, before the game wrote any mask; an ini with only the
+launcher's `level=0` started the base game (mask 0). Reticulayer's proxy was installed in the copy: its `fast_sprites`
+and `res_1080_15x` were applied as without Reticuloader.
 
 ## Not tested
 
 - The game with fewer packs on a real install, playing a lot, lots that contain objects of a pack left out, and the
   levels not listed above. Neither was the game without the Deluxe content under later packs: the game passes the
   whole mask to object scripts, and whether one reacts to the missing bit is unknown.
-- The Steam overlay, themed windows and anything else that calls `dwmapi` through the DLL in the game, other Windows
-  versions, and Proton.
+- The game started from Steam (every run above started the copy's `Sims.exe` directly), the Steam overlay, themed
+  windows and anything else that calls `dwmapi` through the DLL in the game.
+- The stops for a failed code patch and for an option that never reached the game.
+- SimsModLoader next to Reticuloader (it was not installed in the copy).
+- Other Windows versions and Proton. Reading the ini, the registry and the saves folder runs in DllMain, under the
+  loader lock; that worked here but is not checked elsewhere.

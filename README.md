@@ -35,6 +35,8 @@ Open `reticuloader.ini` in a text editor and set `up_to`:
 | `all` | every pack (Makin' Magic too) |
 | empty | every pack: Reticuloader changes nothing |
 
+A `reticuloader.ini` saved by the earlier Reticuloader exe keeps its choice.
+
 `deluxe = 1` or `0` switches the **Deluxe content** (the objects, clothes, floors and walls of The Sims Deluxe
 Edition). It can be left out from Hot Date up only; below Hot Date the game cannot use it.
 

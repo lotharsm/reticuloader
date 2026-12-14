@@ -220,12 +220,15 @@ static BOOL WINAPI HookEnumDisplaySettingsA(LPCSTR dev, DWORD mode, DEVMODEA* dm
 static const wchar_t* Setup() {
     wchar_t buf[64] = {};
     GetPrivateProfileStringW(L"choice", L"up_to", L"", buf, 64, g_ini.c_str());
-    if (!buf[wcsspn(buf, L" \t")]) {
+    int level = ChoiceLevel(buf, (int)GetPrivateProfileIntW(L"choice", L"level", kNoChoice, g_ini.c_str()));
+    if (level == kNoChoice) {
         Log(L"no choice ([choice] up_to= in reticuloader.ini missing or empty): all packs, nothing changed");
         return nullptr;
     }
-    int level = LevelFromName(buf);
-    if (level < 0) return L"[choice] up_to= in reticuloader.ini is not one of base, ll, hp, hd, vc, ul, ss, all.";
+    if (level == kBadChoice)
+        return L"[choice] up_to= in reticuloader.ini is not one of base, ll, hp, hd, vc, ul, ss, all (or the level= "
+               L"the launcher saved is not 0 to 7).";
+    if (!buf[wcsspn(buf, L" \t")]) Log(L"[choice] level=%d (saved by the launcher): %ls", level, kLevelNames[level]);
     const bool deluxe = GetPrivateProfileIntW(L"choice", L"deluxe", 1, g_ini.c_str()) != 0;
     const unsigned used = UsedPacks(ReadPackUse(g_dir, g_ini));
     const int chosen = level;

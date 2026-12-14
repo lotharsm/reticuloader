@@ -85,6 +85,16 @@ static int LevelFromName(const wchar_t* s) {
     return -1;
 }
 
+// The level chosen in reticuloader.ini: [choice] up_to= by name, else [choice] level= (0 to kAllLevel), which the
+// launcher exe (before the DLL) saved: a choice made there must not turn into all packs. kNoChoice: neither (all packs, nothing
+// changed); kBadChoice: a value that is none of them.
+static const int kNoChoice = -1, kBadChoice = -2;
+static int ChoiceLevel(const wchar_t* upTo, int oldLevel) {
+    if (upTo[wcsspn(upTo, L" \t")]) return LevelFromName(upTo) >= 0 ? LevelFromName(upTo) : kBadChoice;
+    if (oldLevel == kNoChoice) return kNoChoice;
+    return oldLevel >= 0 && oldLevel <= kAllLevel ? oldLevel : kBadChoice;
+}
+
 // the lowest level that keeps every pack in used on; the Deluxe content used needs kDeluxeFrom
 static int PackLevelFor(unsigned used) {
     int level = used & kDeluxeBit ? kDeluxeFrom : 0;
@@ -98,12 +108,6 @@ static int PackLevelFor(unsigned used) {
 static unsigned ChosenMask(int* level, bool deluxe, unsigned used) {
     *level = (std::max)((std::min)(*level, (int)kAllLevel), PackLevelFor(used));
     return PackMask(*level, deluxe || (used & kDeluxeBit));
-}
-
-// the note on what must stay on, for a level from PackLevelFor (1 to kAllLevel - 1)
-static std::wstring UsedText(int level, bool deluxe) {
-    return L"The game has run with packs up to " + std::wstring(kPacks[LevelPack(level)].name) +
-           (deluxe ? L" and the Deluxe content" : L"") + L": these stay on.";
 }
 
 // the start option for a mask below all packs: "-ep:" and the codes

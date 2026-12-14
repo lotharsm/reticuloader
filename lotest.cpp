@@ -60,10 +60,6 @@ static void PackTest(const wchar_t* simsExe) {
               LevelText(5) == L"Base game and packs up to Unleashed" &&
               LevelText(6) == L"Base game and packs up to Superstar" && LevelText(kAllLevel) == L"All packs",
           "LevelText");
-    CHECK(UsedText(1, false) == L"The game has run with packs up to Livin' Large: these stay on." &&
-              UsedText(5, true) ==
-                  L"The game has run with packs up to Unleashed and the Deluxe content: these stay on.",
-          "UsedText");
 
     PackUse u;
     CHECK(UsedPacks(u) == 0, "nothing known: no pack used");
@@ -227,6 +223,12 @@ static void ChoiceTest() {
           "LevelFromName");
     CHECK(LevelFromName(L"") < 0 && LevelFromName(L"mm") < 0 && LevelFromName(L"hdx") < 0 && LevelFromName(L"h") < 0,
           "LevelFromName took a wrong name");
+    CHECK(ChoiceLevel(L"hd", kNoChoice) == 3 && ChoiceLevel(L" ", kNoChoice) == kNoChoice &&
+              ChoiceLevel(L"bogus", kNoChoice) == kBadChoice && ChoiceLevel(L"vc", 0) == 4,
+          "ChoiceLevel by up_to");
+    CHECK(ChoiceLevel(L"", 0) == 0 && ChoiceLevel(L"", kAllLevel) == kAllLevel && ChoiceLevel(L"", 8) == kBadChoice &&
+              ChoiceLevel(L"", -5) == kBadChoice,
+          "ChoiceLevel must take the launcher's level= when up_to is empty");
     int l = 0;
     CHECK(ChosenMask(&l, true, 0) == 0 && l == 0, "ChosenMask: base game, nothing used");
     l = 0;
