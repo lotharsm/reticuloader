@@ -4,14 +4,14 @@
 // a sound file per pack), with Makin' Magic always on. Maxis's start option -ep:<codes> replaces it: "-ep:" alone is
 // the base game, "-ep:llhp" the base game with Livin' Large and House Party. The Steam build ignores every start
 // option outside a fixed list of 26 names, so Reticuloader points that list's entry "crashtest" at the game's own
-// string "ep" while the game is still suspended at its start (FindOptionSlot, AllowEpOption): one pointer in .data,
-// which Steam's DRM does not encrypt. The game started without Reticuloader is not affected, and only -crashtest is
-// lost while it runs. Without Unleashed or Makin' Magic the game's code needs a few patches in memory as well
-// (PatchGame, below), or it crashes when the neighbourhood opens.
+// string "ep" before the game reads its options (FindOptionSlot, AllowEpOption): one pointer in .data, which Steam's
+// DRM does not encrypt. Only -crashtest is lost while it runs. Without Unleashed or Makin' Magic the game's code
+// needs a few patches in memory as well (PatchGame, below), or it crashes when the neighbourhood opens.
 //
 // The packs are offered as a cut-off (the base game and every pack up to one), never one by one: the game checks the
 // mask partly as a number (mask >= 4 and the like), so a gap would load parts of a pack that is off, and pets and
-// careers expect the packs to be switched off from the top. The Deluxe content is not a pack: a checkbox (kDeluxe).
+// careers expect the packs to be switched off from the top. The Deluxe content is not a pack: a setting of its own
+// (kDeluxe).
 //
 // A pack the game has run with can never be switched off again: the game breaks (its objects, careers and Sims are in
 // the saves from then on). UsedPacks finds what it has run with: the mask the game writes to the registry at every
@@ -24,7 +24,6 @@
 #include <winternl.h>
 #include <shlobj.h>
 #include <shellapi.h>
-#include <tlhelp32.h>
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -33,6 +32,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 struct Pack {
     const char* code;  // for -ep:
@@ -74,12 +74,30 @@ static unsigned PackMask(int level, bool deluxe) {
     return m | (deluxe && level >= kDeluxeFrom ? kDeluxeBit : 0);
 }
 
+// [choice] up_to= in reticuloader.ini: the level for its name (any case, blanks around it ignored), -1 if unknown
+static const wchar_t* const kLevelNames[kAllLevel + 1] = {L"base", L"ll", L"hp", L"hd", L"vc", L"ul", L"ss", L"all"};
+static int LevelFromName(const wchar_t* s) {
+    while (*s == L' ' || *s == L'\t') ++s;
+    size_t n = wcslen(s);
+    while (n && (s[n - 1] == L' ' || s[n - 1] == L'\t')) --n;
+    for (int l = 0; l <= kAllLevel; ++l)
+        if (n == wcslen(kLevelNames[l]) && !_wcsnicmp(s, kLevelNames[l], n)) return l;
+    return -1;
+}
+
 // the lowest level that keeps every pack in used on; the Deluxe content used needs kDeluxeFrom
 static int PackLevelFor(unsigned used) {
     int level = used & kDeluxeBit ? kDeluxeFrom : 0;
     for (int n = 1; n <= kAllLevel; ++n)
         if (used >> LevelPack(n) & 1) level = level > n ? level : n;
     return level;
+}
+
+// The mask to start with: the level chosen, raised to what the game has run with (*level gets the level used), and the
+// Deluxe content kept on once used
+static unsigned ChosenMask(int* level, bool deluxe, unsigned used) {
+    *level = (std::max)((std::min)(*level, (int)kAllLevel), PackLevelFor(used));
+    return PackMask(*level, deluxe || (used & kDeluxeBit));
 }
 
 // the note on what must stay on, for a level from PackLevelFor (1 to kAllLevel - 1)
@@ -150,19 +168,6 @@ static PackUse ReadPackUse(const std::wstring& gameDir, const std::wstring& reco
         u.ran |= !dir.empty() &&
                  GetFileAttributesW((dir + L"\\UserData\\Options.iff").c_str()) != INVALID_FILE_ATTRIBUTES;
     return u;
-}
-
-// Steam's client is running (the game's DRM would otherwise restart it through Steam, without the option). By the
-// process list: the pid Steam leaves in the registry (ActiveProcess) can be stale while Steam runs.
-static bool SteamRunning() {
-    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (s == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W e = {sizeof e};
-    bool found = false;
-    for (BOOL ok = Process32FirstW(s, &e); ok && !found; ok = Process32NextW(s, &e))
-        found = !_wcsicmp(e.szExeFile, L"steam.exe");
-    CloseHandle(s);
-    return found;
 }
 
 // The command line already has an -ep option (from the Steam launch options): the game would take the first one.
@@ -262,9 +267,9 @@ static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
 // window (cWinNeighborhoodUL, the only one that draws), without Makin' Magic it uses Magic Town's river sound (0x1BEC2)
 // without checking that it was found: either crashes when the neighbourhood opens. So with those packs off,
 // Reticuloader patches the running game in memory (never the file); without Unleashed it also restores the original
-// neighbourhood picture and house sizes, or the base game shows the Unleashed map. Its code is encrypted in the file by Steam's DRM
-// and decrypted when it starts, so Reticuloader reads the code until every pattern shows, then patches it, long before
-// the neighbourhood opens. The places are found by pattern, not at fixed addresses.
+// neighbourhood picture and house sizes, or the base game shows the Unleashed map. Its code is encrypted in the file by
+// Steam's DRM and decrypted when it starts, so Reticuloader patches it at the game's first display call
+// (reticuloader.cpp), long before the neighbourhood opens. The places are found by pattern, not at fixed addresses.
 struct CodePatch {
     const char* pattern;  // hex bytes, ?? for any byte (addresses); must occur exactly once in the game's code
     int at, len;          // the bytes changed: their offset in the pattern and their number

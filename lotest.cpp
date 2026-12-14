@@ -1,6 +1,6 @@
-// lotest.cpp: Reticuloader's pack choice (packs.h): levels, masks and start options, the guard's rules, the search
-// for the start option list (a made-up exe, and the real Sims.exe if given), and the change of the list in a process
-// started suspended. Never opens a window and never starts the game.
+// lotest.cpp: Reticuloader's pack choice (packs.h): levels, masks, the ini's names and start options, the guard's
+// rules, the search for the start option list (a made-up exe, and the real Sims.exe if given), the change of the list in
+// a process started suspended, the code patches, and out\dwmapi.dll passing dwmapi on. Never starts the game.
 // Usage: lotest [Sims.exe]. Built by build.bat, run by test.bat.
 #include "packs.h"
 
@@ -220,10 +220,75 @@ static void PatchTest() {
     CHECK(PatchGame(GetCurrentProcess(), 0, 0) != nullptr, "PatchGame found the game's code in lotest");
 }
 
+// the ini's choice: names, and the mask with what the game has run with
+static void ChoiceTest() {
+    CHECK(LevelFromName(L"base") == 0 && LevelFromName(L" HD ") == 3 && LevelFromName(L"\tall") == kAllLevel &&
+              LevelFromName(L"ss") == 6,
+          "LevelFromName");
+    CHECK(LevelFromName(L"") < 0 && LevelFromName(L"mm") < 0 && LevelFromName(L"hdx") < 0 && LevelFromName(L"h") < 0,
+          "LevelFromName took a wrong name");
+    int l = 0;
+    CHECK(ChosenMask(&l, true, 0) == 0 && l == 0, "ChosenMask: base game, nothing used");
+    l = 0;
+    CHECK(ChosenMask(&l, false, 0x17) == 0x17 && l == 3, "ChosenMask must raise to the packs used (with Deluxe)");
+    l = 2;
+    CHECK(ChosenMask(&l, false, 0x10) == 0x17 && l == 3, "ChosenMask must keep the Deluxe content once used");
+    l = 9;
+    CHECK(ChosenMask(&l, true, 0) == 0xFF && l == kAllLevel, "ChosenMask: above all packs");
+    l = 5;
+    CHECK(ChosenMask(&l, false, 0x0F) == 0x2F && l == 5, "ChosenMask: above the packs used");
+}
+
+// the names a loaded module exports
+static std::vector<std::string> ExportNames(HMODULE m) {
+    std::vector<std::string> v;
+    const BYTE* b = reinterpret_cast<const BYTE*>(m);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(b + reinterpret_cast<const IMAGE_DOS_HEADER*>(b)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& d = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!d.VirtualAddress) return v;
+    const auto* e = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(b + d.VirtualAddress);
+    const DWORD* names = reinterpret_cast<const DWORD*>(b + e->AddressOfNames);
+    for (DWORD i = 0; i < e->NumberOfNames; ++i) v.push_back(reinterpret_cast<const char*>(b + names[i]));
+    return v;
+}
+
+// out\dwmapi.dll (next to lotest) against the system's: every name it has, and a call by name and by ordinal
+static void ForwardTest() {
+    wchar_t self[MAX_PATH], sys[MAX_PATH];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    std::wstring dir(self);
+    dir.resize(dir.find_last_of(L"\\/"));
+    HMODULE ours = LoadLibraryW((dir + L"\\dwmapi.dll").c_str());
+    GetSystemDirectoryW(sys, MAX_PATH);
+    HMODULE real = LoadLibraryW((std::wstring(sys) + L"\\dwmapi.dll").c_str());
+    if (!ours || !real || ours == real) {
+        CHECK(false, "out\\dwmapi.dll or the system dwmapi.dll could not be loaded apart");
+        return;
+    }
+    int missing = 0;
+    for (const std::string& n : ExportNames(real))
+        if (!GetProcAddress(ours, n.c_str())) printf("lotest: dwmapi.dll does not export %s\n", n.c_str()), ++missing;
+    CHECK(!missing, "dwmapi.dll lacks %d names of the system dwmapi.dll", missing);
+    typedef HRESULT(WINAPI * IsComp)(BOOL*);
+    const auto realFn = reinterpret_cast<IsComp>(GetProcAddress(real, "DwmIsCompositionEnabled"));
+    int ord = 0;
+    for (int o = 100; o < 400 && !ord; ++o)
+        if (GetProcAddress(real, MAKEINTRESOURCEA(o)) == reinterpret_cast<FARPROC>(realFn)) ord = o;
+    const auto byName = reinterpret_cast<IsComp>(GetProcAddress(ours, "DwmIsCompositionEnabled"));
+    const auto byOrd = reinterpret_cast<IsComp>(GetProcAddress(ours, MAKEINTRESOURCEA(ord)));
+    BOOL a = 7, b = 8, c = 9;
+    const HRESULT ra = realFn ? realFn(&a) : E_FAIL, rb = byName ? byName(&b) : E_FAIL, rc = byOrd ? byOrd(&c) : E_FAIL;
+    CHECK(ord && ra == rb && ra == rc && a == b && a == c, "DwmIsCompositionEnabled by name / ordinal %d", ord);
+    CHECK(!GetProcAddress(ours, MAKEINTRESOURCEA(99)) && GetProcAddress(ours, MAKEINTRESOURCEA(399)),
+          "dwmapi.dll's ordinals are not 100 to 399");
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--child")) return strcmp(g_opt[1], kOptEp) ? 3 : 0;
     PackTest(argc > 1 ? argv[1] : nullptr);
     PatchTest();
+    ChoiceTest();
+    ForwardTest();
     SuspendedTest();
     printf(g_fail ? "lotest: %d FAILED\n" : "lotest: pack choice OK\n", g_fail);
     return g_fail ? 1 : 0;

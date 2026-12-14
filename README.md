@@ -6,39 +6,51 @@
 
 > **Choose your expansion packs before you start the game for the first time.** Once the game has run with a pack or
 > the Deluxe content, it can never be switched off again (your saves depend on it). On an install that has already
-> been played with everything, Reticuloader can only offer "All packs" with the Deluxe content.
+> been played with everything, Reticuloader can only start it with all packs and the Deluxe content.
 
-Reticuloader is a small launcher for The Sims Legacy Collection (Steam, Windows). It lets you start the game with
-fewer expansion packs (for example, the base game only), and shows whether the
-[Reticulayer](https://github.com/lotharsm/reticulayer) mod is installed.
-
-![The Reticuloader window with the expansion pack list open](docs/window.png)
+Reticuloader lets The Sims Legacy Collection (Steam, Windows) start with fewer expansion packs, for example the base
+game only. It is a small DLL next to the game: there is nothing to launch, and you choose the packs in a text file.
+With Unleashed left out, the base game shows the original neighbourhood again (the 1.0 picture, houses at full size).
 
 ## Install
 
-Copy `reticuloader.exe` into the game folder, next to `Sims.exe`.
+Copy `dwmapi.dll` and `reticuloader.ini` into the game folder, next to `Sims.exe`. Start the game from Steam as
+always.
 
-## Use
+To uninstall, delete `dwmapi.dll`. The packs the game has run with stay part of your saves.
 
-Start `reticuloader.exe`, choose the packs and press **Start game**. Steam must be running. Reticuloader remembers
-your choice for the next time.
+## Choose the packs
 
-**Deluxe content** (the objects, clothes, floors and walls of The Sims Deluxe Edition) is not an expansion pack, so
-it has a checkbox of its own. It can be switched off from Hot Date up; below Hot Date the game cannot use it.
+Open `reticuloader.ini` in a text editor and set `up_to`:
 
-![The Reticuloader window with the Deluxe content checkbox](docs/deluxe.png)
-
-To start it from Steam, set the game's launch options (Properties > General > Launch options) to:
-
-    "<game folder>\reticuloader.exe" %command%
-
-## Options
-
-| Option | What it does |
+| `up_to =` | The game starts with |
 |---|---|
-| `--start` | Starts the game right away with your last choice, without the window. The window still opens if you have not chosen yet, or if the game cannot be started. |
+| `base` | the base game only |
+| `ll` | and Livin' Large |
+| `hp` | and packs up to House Party |
+| `hd` | and packs up to Hot Date |
+| `vc` | and packs up to Vacation |
+| `ul` | and packs up to Unleashed |
+| `ss` | and packs up to Superstar |
+| `all` | every pack (Makin' Magic too) |
+| empty | every pack: Reticuloader changes nothing |
 
-Put the option first, for example `"<game folder>\reticuloader.exe" --start %command%` in Steam's launch options.
+`deluxe = 1` or `0` switches the **Deluxe content** (the objects, clothes, floors and walls of The Sims Deluxe
+Edition). It can be left out from Hot Date up only; below Hot Date the game cannot use it.
+
+Reticuloader never starts the game with fewer packs than it has already run with: a lower choice is raised, and
+`reticuloader.log` next to `Sims.exe` says so. If something goes wrong, the game does not start at all, a message
+says why, and the reason is in `reticuloader.log` too.
+
+## Other mods
+
+[Reticulayer](https://github.com/lotharsm/reticulayer) (`msvfw32.dll` or `version.dll`) and SimsModLoader
+(`winmm.dll`) use other DLL names, so all of them can be installed together.
+
+**Proton** (not tested): Proton loads Windows' own `dwmapi.dll` unless told otherwise. Set the game's launch options
+(Properties > General > Launch options) to:
+
+    WINEDLLOVERRIDES="dwmapi=n,b" %command%
 
 ## More
 

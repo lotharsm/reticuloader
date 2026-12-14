@@ -1,0 +1,349 @@
+; dwmapi.def: the exports of Reticuloader's dwmapi.dll (generated from the system DLL's export list, see reticuloader.cpp).
+; Every name of the system dwmapi.dll, at ordinals from 1000 up, and the ordinals 100 to 399 without names: each goes
+; to the same name or ordinal of the system DLL, so modules that import either way get the right function.
+LIBRARY dwmapi
+EXPORTS
+    DllCanUnloadNow=Name_DllCanUnloadNow PRIVATE
+    DllGetClassObject=Name_DllGetClassObject PRIVATE
+    DwmAttachMilContent=Name_DwmAttachMilContent @1002
+    DwmDefWindowProc=Name_DwmDefWindowProc @1003
+    DwmDetachMilContent=Name_DwmDetachMilContent @1004
+    DwmEnableBlurBehindWindow=Name_DwmEnableBlurBehindWindow @1005
+    DwmEnableComposition=Name_DwmEnableComposition @1006
+    DwmEnableMMCSS=Name_DwmEnableMMCSS @1007
+    DwmExtendFrameIntoClientArea=Name_DwmExtendFrameIntoClientArea @1008
+    DwmFlush=Name_DwmFlush @1009
+    DwmGetColorizationColor=Name_DwmGetColorizationColor @1010
+    DwmGetCompositionTimingInfo=Name_DwmGetCompositionTimingInfo @1011
+    DwmGetGraphicsStreamClient=Name_DwmGetGraphicsStreamClient @1012
+    DwmGetGraphicsStreamTransformHint=Name_DwmGetGraphicsStreamTransformHint @1013
+    DwmGetTransportAttributes=Name_DwmGetTransportAttributes @1014
+    DwmGetUnmetTabRequirements=Name_DwmGetUnmetTabRequirements @1015
+    DwmGetWindowAttribute=Name_DwmGetWindowAttribute @1016
+    DwmInvalidateIconicBitmaps=Name_DwmInvalidateIconicBitmaps @1017
+    DwmIsCompositionEnabled=Name_DwmIsCompositionEnabled @1018
+    DwmModifyPreviousDxFrameDuration=Name_DwmModifyPreviousDxFrameDuration @1019
+    DwmQueryThumbnailSourceSize=Name_DwmQueryThumbnailSourceSize @1020
+    DwmRegisterThumbnail=Name_DwmRegisterThumbnail @1021
+    DwmRenderGesture=Name_DwmRenderGesture @1022
+    DwmSetDxFrameDuration=Name_DwmSetDxFrameDuration @1023
+    DwmSetIconicLivePreviewBitmap=Name_DwmSetIconicLivePreviewBitmap @1024
+    DwmSetIconicThumbnail=Name_DwmSetIconicThumbnail @1025
+    DwmSetPresentParameters=Name_DwmSetPresentParameters @1026
+    DwmSetWindowAttribute=Name_DwmSetWindowAttribute @1027
+    DwmShowContact=Name_DwmShowContact @1028
+    DwmTetherContact=Name_DwmTetherContact @1029
+    DwmTetherTextContact=Name_DwmTetherTextContact @1030
+    DwmTransitionOwnedWindow=Name_DwmTransitionOwnedWindow @1031
+    DwmUnregisterThumbnail=Name_DwmUnregisterThumbnail @1032
+    DwmUpdateThumbnailProperties=Name_DwmUpdateThumbnailProperties @1033
+    DwmpAllocateSecurityDescriptor=Name_DwmpAllocateSecurityDescriptor @1034
+    DwmpDxGetWindowSharedSurface=Name_DwmpDxGetWindowSharedSurface @1035
+    DwmpDxUpdateWindowSharedSurface=Name_DwmpDxUpdateWindowSharedSurface @1036
+    DwmpDxgiIsThreadDesktopComposited=Name_DwmpDxgiIsThreadDesktopComposited @1037
+    DwmpEnableDDASupport=Name_DwmpEnableDDASupport @1038
+    DwmpFreeSecurityDescriptor=Name_DwmpFreeSecurityDescriptor @1039
+    DwmpGetColorizationParameters=Name_DwmpGetColorizationParameters @1040
+    DwmpRenderFlick=Name_DwmpRenderFlick @1041
+    DwmpSetColorizationParameters=Name_DwmpSetColorizationParameters @1042
+    DwmpUpdateProxyWindowForCapture=Name_DwmpUpdateProxyWindowForCapture @1043
+    Ord100 @100 NONAME
+    Ord101 @101 NONAME
+    Ord102 @102 NONAME
+    Ord103 @103 NONAME
+    Ord104 @104 NONAME
+    Ord105 @105 NONAME
+    Ord106 @106 NONAME
+    Ord107 @107 NONAME
+    Ord108 @108 NONAME
+    Ord109 @109 NONAME
+    Ord110 @110 NONAME
+    Ord111 @111 NONAME
+    Ord112 @112 NONAME
+    Ord113 @113 NONAME
+    Ord114 @114 NONAME
+    Ord115 @115 NONAME
+    Ord116 @116 NONAME
+    Ord117 @117 NONAME
+    Ord118 @118 NONAME
+    Ord119 @119 NONAME
+    Ord120 @120 NONAME
+    Ord121 @121 NONAME
+    Ord122 @122 NONAME
+    Ord123 @123 NONAME
+    Ord124 @124 NONAME
+    Ord125 @125 NONAME
+    Ord126 @126 NONAME
+    Ord127 @127 NONAME
+    Ord128 @128 NONAME
+    Ord129 @129 NONAME
+    Ord130 @130 NONAME
+    Ord131 @131 NONAME
+    Ord132 @132 NONAME
+    Ord133 @133 NONAME
+    Ord134 @134 NONAME
+    Ord135 @135 NONAME
+    Ord136 @136 NONAME
+    Ord137 @137 NONAME
+    Ord138 @138 NONAME
+    Ord139 @139 NONAME
+    Ord140 @140 NONAME
+    Ord141 @141 NONAME
+    Ord142 @142 NONAME
+    Ord143 @143 NONAME
+    Ord144 @144 NONAME
+    Ord145 @145 NONAME
+    Ord146 @146 NONAME
+    Ord147 @147 NONAME
+    Ord148 @148 NONAME
+    Ord149 @149 NONAME
+    Ord150 @150 NONAME
+    Ord151 @151 NONAME
+    Ord152 @152 NONAME
+    Ord153 @153 NONAME
+    Ord154 @154 NONAME
+    Ord155 @155 NONAME
+    Ord156 @156 NONAME
+    Ord157 @157 NONAME
+    Ord158 @158 NONAME
+    Ord159 @159 NONAME
+    Ord160 @160 NONAME
+    Ord161 @161 NONAME
+    Ord162 @162 NONAME
+    Ord163 @163 NONAME
+    Ord164 @164 NONAME
+    Ord165 @165 NONAME
+    Ord166 @166 NONAME
+    Ord167 @167 NONAME
+    Ord168 @168 NONAME
+    Ord169 @169 NONAME
+    Ord170 @170 NONAME
+    Ord171 @171 NONAME
+    Ord172 @172 NONAME
+    Ord173 @173 NONAME
+    Ord174 @174 NONAME
+    Ord175 @175 NONAME
+    Ord176 @176 NONAME
+    Ord177 @177 NONAME
+    Ord178 @178 NONAME
+    Ord179 @179 NONAME
+    Ord180 @180 NONAME
+    Ord181 @181 NONAME
+    Ord182 @182 NONAME
+    Ord183 @183 NONAME
+    Ord184 @184 NONAME
+    Ord185 @185 NONAME
+    Ord186 @186 NONAME
+    Ord187 @187 NONAME
+    Ord188 @188 NONAME
+    Ord189 @189 NONAME
+    Ord190 @190 NONAME
+    Ord191 @191 NONAME
+    Ord192 @192 NONAME
+    Ord193 @193 NONAME
+    Ord194 @194 NONAME
+    Ord195 @195 NONAME
+    Ord196 @196 NONAME
+    Ord197 @197 NONAME
+    Ord198 @198 NONAME
+    Ord199 @199 NONAME
+    Ord200 @200 NONAME
+    Ord201 @201 NONAME
+    Ord202 @202 NONAME
+    Ord203 @203 NONAME
+    Ord204 @204 NONAME
+    Ord205 @205 NONAME
+    Ord206 @206 NONAME
+    Ord207 @207 NONAME
+    Ord208 @208 NONAME
+    Ord209 @209 NONAME
+    Ord210 @210 NONAME
+    Ord211 @211 NONAME
+    Ord212 @212 NONAME
+    Ord213 @213 NONAME
+    Ord214 @214 NONAME
+    Ord215 @215 NONAME
+    Ord216 @216 NONAME
+    Ord217 @217 NONAME
+    Ord218 @218 NONAME
+    Ord219 @219 NONAME
+    Ord220 @220 NONAME
+    Ord221 @221 NONAME
+    Ord222 @222 NONAME
+    Ord223 @223 NONAME
+    Ord224 @224 NONAME
+    Ord225 @225 NONAME
+    Ord226 @226 NONAME
+    Ord227 @227 NONAME
+    Ord228 @228 NONAME
+    Ord229 @229 NONAME
+    Ord230 @230 NONAME
+    Ord231 @231 NONAME
+    Ord232 @232 NONAME
+    Ord233 @233 NONAME
+    Ord234 @234 NONAME
+    Ord235 @235 NONAME
+    Ord236 @236 NONAME
+    Ord237 @237 NONAME
+    Ord238 @238 NONAME
+    Ord239 @239 NONAME
+    Ord240 @240 NONAME
+    Ord241 @241 NONAME
+    Ord242 @242 NONAME
+    Ord243 @243 NONAME
+    Ord244 @244 NONAME
+    Ord245 @245 NONAME
+    Ord246 @246 NONAME
+    Ord247 @247 NONAME
+    Ord248 @248 NONAME
+    Ord249 @249 NONAME
+    Ord250 @250 NONAME
+    Ord251 @251 NONAME
+    Ord252 @252 NONAME
+    Ord253 @253 NONAME
+    Ord254 @254 NONAME
+    Ord255 @255 NONAME
+    Ord256 @256 NONAME
+    Ord257 @257 NONAME
+    Ord258 @258 NONAME
+    Ord259 @259 NONAME
+    Ord260 @260 NONAME
+    Ord261 @261 NONAME
+    Ord262 @262 NONAME
+    Ord263 @263 NONAME
+    Ord264 @264 NONAME
+    Ord265 @265 NONAME
+    Ord266 @266 NONAME
+    Ord267 @267 NONAME
+    Ord268 @268 NONAME
+    Ord269 @269 NONAME
+    Ord270 @270 NONAME
+    Ord271 @271 NONAME
+    Ord272 @272 NONAME
+    Ord273 @273 NONAME
+    Ord274 @274 NONAME
+    Ord275 @275 NONAME
+    Ord276 @276 NONAME
+    Ord277 @277 NONAME
+    Ord278 @278 NONAME
+    Ord279 @279 NONAME
+    Ord280 @280 NONAME
+    Ord281 @281 NONAME
+    Ord282 @282 NONAME
+    Ord283 @283 NONAME
+    Ord284 @284 NONAME
+    Ord285 @285 NONAME
+    Ord286 @286 NONAME
+    Ord287 @287 NONAME
+    Ord288 @288 NONAME
+    Ord289 @289 NONAME
+    Ord290 @290 NONAME
+    Ord291 @291 NONAME
+    Ord292 @292 NONAME
+    Ord293 @293 NONAME
+    Ord294 @294 NONAME
+    Ord295 @295 NONAME
+    Ord296 @296 NONAME
+    Ord297 @297 NONAME
+    Ord298 @298 NONAME
+    Ord299 @299 NONAME
+    Ord300 @300 NONAME
+    Ord301 @301 NONAME
+    Ord302 @302 NONAME
+    Ord303 @303 NONAME
+    Ord304 @304 NONAME
+    Ord305 @305 NONAME
+    Ord306 @306 NONAME
+    Ord307 @307 NONAME
+    Ord308 @308 NONAME
+    Ord309 @309 NONAME
+    Ord310 @310 NONAME
+    Ord311 @311 NONAME
+    Ord312 @312 NONAME
+    Ord313 @313 NONAME
+    Ord314 @314 NONAME
+    Ord315 @315 NONAME
+    Ord316 @316 NONAME
+    Ord317 @317 NONAME
+    Ord318 @318 NONAME
+    Ord319 @319 NONAME
+    Ord320 @320 NONAME
+    Ord321 @321 NONAME
+    Ord322 @322 NONAME
+    Ord323 @323 NONAME
+    Ord324 @324 NONAME
+    Ord325 @325 NONAME
+    Ord326 @326 NONAME
+    Ord327 @327 NONAME
+    Ord328 @328 NONAME
+    Ord329 @329 NONAME
+    Ord330 @330 NONAME
+    Ord331 @331 NONAME
+    Ord332 @332 NONAME
+    Ord333 @333 NONAME
+    Ord334 @334 NONAME
+    Ord335 @335 NONAME
+    Ord336 @336 NONAME
+    Ord337 @337 NONAME
+    Ord338 @338 NONAME
+    Ord339 @339 NONAME
+    Ord340 @340 NONAME
+    Ord341 @341 NONAME
+    Ord342 @342 NONAME
+    Ord343 @343 NONAME
+    Ord344 @344 NONAME
+    Ord345 @345 NONAME
+    Ord346 @346 NONAME
+    Ord347 @347 NONAME
+    Ord348 @348 NONAME
+    Ord349 @349 NONAME
+    Ord350 @350 NONAME
+    Ord351 @351 NONAME
+    Ord352 @352 NONAME
+    Ord353 @353 NONAME
+    Ord354 @354 NONAME
+    Ord355 @355 NONAME
+    Ord356 @356 NONAME
+    Ord357 @357 NONAME
+    Ord358 @358 NONAME
+    Ord359 @359 NONAME
+    Ord360 @360 NONAME
+    Ord361 @361 NONAME
+    Ord362 @362 NONAME
+    Ord363 @363 NONAME
+    Ord364 @364 NONAME
+    Ord365 @365 NONAME
+    Ord366 @366 NONAME
+    Ord367 @367 NONAME
+    Ord368 @368 NONAME
+    Ord369 @369 NONAME
+    Ord370 @370 NONAME
+    Ord371 @371 NONAME
+    Ord372 @372 NONAME
+    Ord373 @373 NONAME
+    Ord374 @374 NONAME
+    Ord375 @375 NONAME
+    Ord376 @376 NONAME
+    Ord377 @377 NONAME
+    Ord378 @378 NONAME
+    Ord379 @379 NONAME
+    Ord380 @380 NONAME
+    Ord381 @381 NONAME
+    Ord382 @382 NONAME
+    Ord383 @383 NONAME
+    Ord384 @384 NONAME
+    Ord385 @385 NONAME
+    Ord386 @386 NONAME
+    Ord387 @387 NONAME
+    Ord388 @388 NONAME
+    Ord389 @389 NONAME
+    Ord390 @390 NONAME
+    Ord391 @391 NONAME
+    Ord392 @392 NONAME
+    Ord393 @393 NONAME
+    Ord394 @394 NONAME
+    Ord395 @395 NONAME
+    Ord396 @396 NONAME
+    Ord397 @397 NONAME
+    Ord398 @398 NONAME
+    Ord399 @399 NONAME
