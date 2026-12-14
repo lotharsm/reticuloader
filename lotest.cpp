@@ -165,9 +165,65 @@ static void SuspendedTest() {
     CloseHandle(pi.hProcess);
 }
 
+// The base-game patches: the table, which masks need which, the pattern search, and both kinds of patch on code in
+// lotest's own memory (the cave one by calling the patched code)
+static void PatchTest() {
+    for (const CodePatch& c : kPatches) {
+        const std::vector<int> p = ParseBytes(c.pattern);
+        CHECK(!p.empty() && p[0] >= 0 && c.at >= 0 && c.at + c.len <= (int)p.size(), "kPatches: %s", c.pattern);
+        CHECK(c.replace ? (int)ParseBytes(c.replace).size() == c.len : c.len >= 5, "kPatches: the change of %s",
+              c.pattern);
+    }
+    auto needed = [](unsigned mask) {
+        int k = 0;
+        for (const CodePatch& c : kPatches) k += PatchNeeded(c, mask);
+        return k;
+    };
+    CHECK(needed(PackMask(0, false)) == 4 && needed(PackMask(4, true)) == 4 && needed(PackMask(5, false)) == 3 &&
+              needed(PackMask(6, true)) == 3 && needed(PackMask(kAllLevel, false)) == 0 && needed(0xFF) == 0 &&
+              needed(0x81) == 1,
+          "PatchNeeded: 4 below Unleashed, 3 below Makin' Magic, none with both");
+    CHECK(ParseBytes("8B ?? 10") == std::vector<int>({0x8B, -1, 0x10}), "ParseBytes");
+    CHECK(ParseBytes("8").empty() && ParseBytes("8G").empty() && ParseBytes("8B1").empty() && ParseBytes("?A").empty(),
+          "ParseBytes took a malformed pattern");
+    const BYTE hay[] = {1, 0x8B, 7, 0x10, 0x8B, 8, 0x10, 0x8B, 9, 0x11};
+    size_t first = 99;
+    CHECK(CountPattern(hay, sizeof hay, ParseBytes("8B ?? 10"), &first) == 2 && first == 1, "CountPattern: twice");
+    CHECK(CountPattern(hay, sizeof hay, ParseBytes("8B ?? 11"), &first) == 1 && first == 7, "CountPattern: once");
+    CHECK(CountPattern(hay, sizeof hay, ParseBytes("8B ?? 12"), &first) == 0 &&
+              CountPattern(hay, sizeof hay, ParseBytes("?? 8B"), &first) == 0 &&
+              CountPattern(hay, 2, ParseBytes("8B ?? 10"), &first) == 0,
+          "CountPattern: none, a leading ??, too short");
+
+    // int f(int x): mov eax,[esp+4]; mov eax,7; nop; nop (the 7 bytes patched); ret
+    static const BYTE fn[] = {0x8B, 0x44, 0x24, 0x04, 0xB8, 0x07, 0x00, 0x00, 0x00, 0x90, 0x90, 0xC3};
+    BYTE* mem = static_cast<BYTE*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!mem) {
+        CHECK(false, "no executable memory for the patch test");
+        return;
+    }
+    memcpy(mem, fn, sizeof fn);
+    auto f = reinterpret_cast<int(__cdecl*)(int)>(mem);
+    CHECK(f(0) == 7 && f(5) == 7, "the unpatched test code");
+    const CodePatch cave = {"", 4, 7, 0x80, nullptr};
+    const wchar_t* why = ApplyPatch(GetCurrentProcess(), cave, (DWORD)(UINT_PTR)(mem + 4), fn + 4);
+    CHECK(!why && mem[4] == 0xE9 && mem[9] == 0x90 && mem[10] == 0x90, "ApplyPatch (cave): %ls", why ? why : L"jump");
+    CHECK(!why && f(0) == 0 && f(5) == 7, "the patched code must skip the bytes only when eax is 0");
+    mem[100] = 0x74, mem[101] = 0x3A, mem[102] = 0x68;
+    const CodePatch nop = {"", 0, 2, 0x20, "90 90"};
+    CHECK(!ApplyPatch(GetCurrentProcess(), nop, (DWORD)(UINT_PTR)(mem + 100), mem + 100) && mem[100] == 0x90 &&
+              mem[101] == 0x90 && mem[102] == 0x68,
+          "ApplyPatch (replace)");
+    VirtualFree(mem, 0, MEM_RELEASE);
+
+    CHECK(!PatchGame(GetCurrentProcess(), 0xFF, 0), "PatchGame with every pack must do nothing");
+    CHECK(PatchGame(GetCurrentProcess(), 0, 0) != nullptr, "PatchGame found the game's code in lotest");
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--child")) return strcmp(g_opt[1], kOptEp) ? 3 : 0;
     PackTest(argc > 1 ? argv[1] : nullptr);
+    PatchTest();
     SuspendedTest();
     printf(g_fail ? "lotest: %d FAILED\n" : "lotest: pack choice OK\n", g_fail);
     return g_fail ? 1 : 0;

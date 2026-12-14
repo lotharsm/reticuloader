@@ -5,8 +5,9 @@
 // the base game, "-ep:llhp" the base game with Livin' Large and House Party. The Steam build ignores every start
 // option outside a fixed list of 26 names, so Reticuloader points that list's entry "crashtest" at the game's own
 // string "ep" while the game is still suspended at its start (FindOptionSlot, AllowEpOption): one pointer in .data,
-// which Steam's DRM does not encrypt. No code of the game changes, the game started without Reticuloader is not
-// affected, and only -crashtest is lost while it runs.
+// which Steam's DRM does not encrypt. The game started without Reticuloader is not affected, and only -crashtest is
+// lost while it runs. Without Unleashed or Makin' Magic the game's code needs a few patches in memory as well
+// (PatchGame, below), or it crashes when the neighbourhood opens.
 //
 // The packs are offered as a cut-off (the base game and every pack up to one), never one by one: the game checks the
 // mask partly as a number (mask >= 4 and the like), so a gap would load parts of a pack that is off, and pets and
@@ -231,13 +232,21 @@ static const wchar_t* FindOptionSlot(const std::vector<BYTE>& f, OptionSlot* o) 
 // The suspended game: its entry for "crashtest" pointed at "ep". The entry holds the address of "crashtest" for the
 // base the image sits at, or for its preferred base if not relocated yet (then the loader relocates "ep" alike).
 // nullptr, or why not.
-static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
+// the address a process's exe sits at (its PEB's ImageBaseAddress), 0 if it cannot be read
+static DWORD ImageBase(HANDLE process) {
     PROCESS_BASIC_INFORMATION pbi = {};
     DWORD base = 0;
     SIZE_T n = 0;
     if (NtQueryInformationProcess(process, ProcessBasicInformation, &pbi, sizeof pbi, nullptr) < 0 ||
         !ReadProcessMemory(process, reinterpret_cast<BYTE*>(pbi.PebBaseAddress) + 8, &base, 4, &n) || n != 4)
-        return L"the game's image base could not be read";
+        return 0;
+    return base;
+}
+
+static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
+    const DWORD base = ImageBase(process);
+    if (!base) return L"the game's image base could not be read";
+    SIZE_T n = 0;
     DWORD v = 0;
     void* slot = reinterpret_cast<void*>((UINT_PTR)(base + o.slot));
     if (!ReadProcessMemory(process, slot, &v, 4, &n) || n != 4) return L"the start option list could not be read";
@@ -246,6 +255,172 @@ static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
     const DWORD ep = at + o.ep;
     if (!WriteProcessMemory(process, slot, &ep, 4, &n) || n != 4) return L"the start option list could not be written";
     return nullptr;
+}
+
+// ---- Base-game patches ----
+// The Legacy Collection's code assumes Unleashed and Makin' Magic. Without Unleashed it never creates the neighbourhood
+// window (cWinNeighborhoodUL, the only one that draws), without Makin' Magic it uses Magic Town's river sound (0x1BEC2)
+// without checking that it was found: either crashes when the neighbourhood opens. So with those packs off,
+// Reticuloader patches the running game in memory (never the file). Its code is encrypted in the file by Steam's DRM
+// and decrypted when it starts, so Reticuloader reads the code until every pattern shows, then patches it, long before
+// the neighbourhood opens. The places are found by pattern, not at fixed addresses.
+struct CodePatch {
+    const char* pattern;  // hex bytes, ?? for any byte (addresses); must occur exactly once in the game's code
+    int at, len;          // the bytes changed: their offset in the pattern and their number
+    unsigned whenOff;     // needed when this pack bit is off
+    const char* replace;  // the new bytes (len of them), or nullptr: run the bytes only when eax is not 0 (a code cave)
+};
+static const CodePatch kPatches[] = {
+    // mov eax,[app]; test byte [eax+6Ah],20h; je (over the window's creation) -> nop nop
+    {"A1 ?? ?? ?? ?? F6 40 6A 20 74 3A 68 68 02 00 00", 9, 2, 0x20, "90 90"},
+    // push 1BEC2h; call (find the sound); then the sound used through eax: three places, each skipped if eax is 0
+    {"68 C2 BE 01 00 E8 ?? ?? ?? ?? 8B C8 8B 10 FF 52 38", 10, 7, 0x80, nullptr},
+    {"68 C2 BE 01 00 E8 ?? ?? ?? ?? 8B C8 8B 10 FF 52 34", 10, 7, 0x80, nullptr},
+    {"68 C2 BE 01 00 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 6A 00 6A 00 6A 00 8B 10 8B C8 FF 52 2C", 16, 13, 0x80, nullptr},
+};
+static const int kPatchCount = sizeof kPatches / sizeof kPatches[0];
+
+static bool PatchNeeded(const CodePatch& c, unsigned mask) { return !(mask & c.whenOff); }
+
+// "8B ?? 10" -> {0x8B, -1, 0x10}; empty if malformed
+static std::vector<int> ParseBytes(const char* s) {
+    std::vector<int> b;
+    for (const char* p = s; *p;) {
+        if (*p == ' ') {
+            ++p;
+            continue;
+        }
+        if (!p[1] || (p[2] && p[2] != ' ')) return {};
+        if (p[0] == '?' && p[1] == '?') {
+            b.push_back(-1);
+        } else {
+            char hex[3] = {p[0], p[1], 0}, *end = nullptr;
+            const long v = strtol(hex, &end, 16);
+            if (end != hex + 2) return {};
+            b.push_back((int)v);
+        }
+        p += 2;
+    }
+    return b;
+}
+
+// how often the pattern occurs in [p, p + n), and the offset of the first match
+static int CountPattern(const BYTE* p, size_t n, const std::vector<int>& pat, size_t* first) {
+    int count = 0;
+    if (pat.empty() || pat[0] < 0 || n < pat.size()) return 0;
+    for (size_t i = 0; i + pat.size() <= n; ++i) {
+        if (p[i] != pat[0]) continue;
+        size_t k = 1;
+        while (k < pat.size() && (pat[k] < 0 || p[i + k] == pat[k])) ++k;
+        if (k == pat.size() && !count++) *first = i;
+    }
+    return count;
+}
+
+// The bytes of a code cave at address cave for the len bytes old at address site: run them only if eax is not 0
+// (test eax,eax; je over them), then jump back behind them. And the jump to it written over them (len >= 5).
+static std::vector<BYTE> CaveBytes(const BYTE* old, int len, DWORD cave, DWORD site) {
+    std::vector<BYTE> c = {0x85, 0xC0, 0x74, (BYTE)len};
+    c.insert(c.end(), old, old + len);
+    const DWORD rel = site + len - (cave + (DWORD)c.size() + 5);
+    c.push_back(0xE9);
+    for (int i = 0; i < 4; ++i) c.push_back((BYTE)(rel >> (8 * i)));
+    return c;
+}
+static std::vector<BYTE> JumpBytes(int len, DWORD site, DWORD cave) {
+    std::vector<BYTE> j(len, 0x90);
+    const DWORD rel = cave - (site + 5);
+    j[0] = 0xE9;
+    for (int i = 0; i < 4; ++i) j[1 + i] = (BYTE)(rel >> (8 * i));
+    return j;
+}
+
+static bool WriteCode(HANDLE process, DWORD at, const std::vector<BYTE>& b) {
+    void* p = reinterpret_cast<void*>((UINT_PTR)at);
+    DWORD old = 0;
+    SIZE_T n = 0;
+    if (!VirtualProtectEx(process, p, b.size(), PAGE_EXECUTE_READWRITE, &old)) return false;
+    const bool ok = WriteProcessMemory(process, p, b.data(), b.size(), &n) && n == b.size();
+    VirtualProtectEx(process, p, b.size(), old, &old);
+    FlushInstructionCache(process, p, b.size());
+    return ok;
+}
+
+// One patch at address site, whose bytes are old (c.len of them). nullptr, or why not.
+static const wchar_t* ApplyPatch(HANDLE process, const CodePatch& c, DWORD site, const BYTE* old) {
+    if (c.replace) {
+        const std::vector<int> r = ParseBytes(c.replace);
+        if ((int)r.size() != c.len) return L"a patch is malformed";
+        return WriteCode(process, site, std::vector<BYTE>(r.begin(), r.end())) ? nullptr : L"the code could not be written";
+    }
+    if (c.len < 5) return L"a patch is malformed";
+    void* mem = VirtualAllocEx(process, nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!mem) return L"no memory for the patch";
+    const DWORD cave = (DWORD)(UINT_PTR)mem;
+    if (!WriteCode(process, cave, CaveBytes(old, c.len, cave, site)) ||
+        !WriteCode(process, site, JumpBytes(c.len, site, cave)))
+        return L"the code could not be written";
+    return nullptr;
+}
+
+// The patches a mask needs, applied to the running game: its executable sections are read until every needed pattern
+// is there exactly once (Steam's DRM decrypts them first), for up to timeoutMs. nullptr (also if none is needed), or
+// why not.
+static const wchar_t* PatchGame(HANDLE process, unsigned mask, DWORD timeoutMs) {
+    bool any = false;
+    for (const CodePatch& c : kPatches) any |= PatchNeeded(c, mask);
+    if (!any) return nullptr;
+    const DWORD base = ImageBase(process);
+    if (!base) return L"the game's image base could not be read";
+    BYTE head[0x1000];
+    SIZE_T n = 0;
+    if (!ReadProcessMemory(process, reinterpret_cast<void*>((UINT_PTR)base), head, sizeof head, &n) || n != sizeof head)
+        return L"the game's header could not be read";
+    const DWORD pe = *reinterpret_cast<const DWORD*>(&head[0x3C]);
+    if (pe > sizeof head - sizeof(IMAGE_NT_HEADERS32)) return L"the game's header is not as expected";
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(&head[pe]);
+    const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    const WORD ns = nt->FileHeader.NumberOfSections;
+    if (reinterpret_cast<const BYTE*>(sec + ns) > head + sizeof head) return L"the game's header is not as expected";
+    std::vector<std::vector<int>> pats;
+    for (const CodePatch& c : kPatches) pats.push_back(ParseBytes(c.pattern));
+    const DWORD start = GetTickCount();
+    std::vector<BYTE> code;
+    for (;;) {
+        std::vector<DWORD> site(kPatchCount, 0);
+        std::vector<std::vector<BYTE>> old(kPatchCount);
+        int found = 0, needed = 0;
+        for (WORD s = 0; s < ns; ++s) {
+            if (!(sec[s].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            code.resize(sec[s].Misc.VirtualSize);
+            const DWORD at = base + sec[s].VirtualAddress;
+            if (!ReadProcessMemory(process, reinterpret_cast<void*>((UINT_PTR)at), code.data(), code.size(), &n) ||
+                n != code.size())
+                continue;
+            for (int i = 0; i < kPatchCount; ++i) {
+                size_t first = 0;
+                const int k = PatchNeeded(kPatches[i], mask) ? CountPattern(code.data(), code.size(), pats[i], &first) : 0;
+                if (k > 1 || (k && site[i])) return L"a place to patch was found twice (another game version?)";
+                if (k) {
+                    site[i] = at + (DWORD)first + kPatches[i].at;
+                    old[i].assign(&code[first + kPatches[i].at], &code[first + kPatches[i].at + kPatches[i].len]);
+                }
+            }
+        }
+        for (int i = 0; i < kPatchCount; ++i) {
+            needed += PatchNeeded(kPatches[i], mask);
+            found += site[i] != 0;
+        }
+        if (found == needed) {
+            for (int i = 0; i < kPatchCount; ++i)
+                if (site[i])
+                    if (const wchar_t* why = ApplyPatch(process, kPatches[i], site[i], old[i].data())) return why;
+            return nullptr;
+        }
+        if (WaitForSingleObject(process, 20) != WAIT_TIMEOUT) return L"the game ended before it could be patched";
+        if (GetTickCount() - start > timeoutMs)
+            return L"the places to patch were not found (another game version?)";
+    }
 }
 
 static std::vector<BYTE> ReadWhole(const std::wstring& path) {

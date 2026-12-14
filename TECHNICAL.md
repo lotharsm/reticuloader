@@ -45,9 +45,24 @@ Magic is always switched on. Maxis's start option `-ep:<codes>` replaces the mas
 `-ep:llhp` the base game with Livin' Large and House Party. The Steam build ignores every start option outside a fixed
 list of 26 names. Reticuloader therefore starts `Sims.exe` suspended and points that list's entry `crashtest` at the
 game's own string `ep`. That is one pointer in `.data`, which Steam's DRM does not encrypt. Then it lets the game run.
-No game code changes, the game started from Steam without Reticuloader is not affected, and only `-crashtest` is lost
-while it runs. The list is found in the file (the strings in `.rdata`, the one pointer to `crashtest` in `.data` right
+The game started from Steam without Reticuloader is not affected, and only `-crashtest` is lost while it runs. The list is found in the file (the strings in `.rdata`, the one pointer to `crashtest` in `.data` right
 after the one to `skip_intro`), not at a fixed address; in game version 1.10.7 the entry is at +0x651F0C.
+
+**Patches for the base game.** The Legacy Collection's code assumes Unleashed and Makin' Magic, so without them it
+crashes when the neighbourhood opens:
+- without Unleashed (bit 0x20) it never creates the neighbourhood window (the Unleashed one is the only one that
+  draws). Reticuloader removes the jump around its creation (2 bytes);
+- without Makin' Magic (bit 0x80) it plays Magic Town's river sound (id 0x1BEC2) without checking that it was found.
+  In all three places the sound is used, Reticuloader skips the use when it was not found (a small piece of code
+  next to the game's, jumped to from the place).
+
+These patches change the running game only, never `Sims.exe`. Its code is encrypted in the file by Steam's DRM and
+decrypted when the game starts, so after resuming the game Reticuloader reads the game's code until every place
+shows (for up to a minute), then patches it, well before the neighbourhood opens. The places are found by their
+bytes, not at fixed addresses, and each must be found exactly once (in game version 1.10.7: +0x61BAD, +0x20153C,
++0x2019AA, +0x201A29). If they are not found, Reticuloader warns that the game will most likely crash; with all
+packs, or with both packs on, nothing is patched. Other gaps, such as careers with Superstar or Makin' Magic but
+without Unleashed, cannot occur with the cut-off.
 
 **The choice is a cut-off**: the base game and every pack up to one. Single packs are not offered: the game checks the
 mask partly as a number (`mask >= 4` and the like), so a gap would load parts of a pack that is off, and pets and
@@ -123,6 +138,9 @@ from Windows' ucrtbase.dll, so nothing has to be installed.
 - the change of the entry on lotest's own process (relocated, not yet relocated, unexpected entry), and on a copy of
   lotest started suspended, whose own list (pointers in `.data` with relocations, like the game's) must show the
   changed entry once it runs.
+- the base-game patches: which masks need which, the byte patterns (parsing, found once, twice, not at all), and both
+  kinds of patch applied to code in lotest's own memory (the skip by running the patched code with and without a
+  value).
 
 `--start` was tried by hand against a stand-in `Sims.exe` that records its command line: no window with a saved
 choice, the window without one, and the game's command line passed on unchanged (desktop and `%command%` forms).
@@ -133,11 +151,10 @@ once used) were checked in builds that simulate those installs.
 
 ## Not tested
 
-- The game started with fewer packs. On an install that has run with every pack, that would be exactly the run that
-  breaks the saves, so it needs a fresh install, or a copy of the game with the registry value and the saves moved away
-  first. Whether `-ep` then works as the static analysis says (the mask written as 127 for `-ep:llhphdvcdeulss`, the
-  Magic Town button gone) is still open, as are lots that contain objects of a pack left out. So is the game without
-  the Deluxe content under later packs: the game passes the whole mask to object scripts, and whether one reacts to
-  the missing bit is unknown.
+- The game with fewer packs on a real install. In a copy of the game (with the registry value and the saves moved away
+  first), `--start` with the base game only got to the neighbourhood with the patches, mask 0 written, no crash.
+  Playing a lot, lots that contain objects of a pack left out, and the levels between were not tried. Neither was the
+  game without the Deluxe content under later packs: the game passes the whole mask to object scripts, and whether
+  one reacts to the missing bit is unknown.
 - The real game started by Reticuloader (from the desktop, with `--start`, and through the Steam launch options), the
   Steam overlay and play time, and Proton.

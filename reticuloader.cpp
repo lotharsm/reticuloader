@@ -4,7 +4,8 @@
 // The window offers the packs as a cut-off (packs.h), never below a pack the game has already run with, and the Deluxe
 // content as a checkbox (from Hot Date up, locked on once the game has run with it), shows whether
 // the Reticulayer mod is available (its files next to Sims.exe: msvfw32.dll or version.dll, and reticulayer.dll; a
-// separate project, which Reticuloader neither needs nor changes), and starts the game.
+// separate project, which Reticuloader neither needs nor changes), and starts the game: without Unleashed or Makin'
+// Magic with a few patches to its code in memory (PatchGame in packs.h), or it crashes in the neighbourhood.
 //
 // The game: the Sims.exe named on the command line (Steam launch options `"<game>\reticuloader.exe" %command%`, which
 // then runs exactly that command line), else the Sims.exe in this exe's own folder. Nothing else is searched. It waits
@@ -292,6 +293,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
     // decides which packs are locked for good) or the game could not be started.
     if (!g_direct || SavedLevel() < 0 || !Start(nullptr, SavedLevel(), SavedDeluxe())) RunWindow(inst, show);
     if (!g_game) return 0;
+    // without Unleashed or Makin' Magic: the game's code patched once Steam's DRM has decrypted it
+    if (const wchar_t* why = PatchGame(g_game, g_mask, 60000))
+        MessageBoxW(nullptr,
+                    (std::wstring(L"The game could not be patched for fewer packs: ") + why +
+                     L".\n\nIt will most likely crash when the neighbourhood opens.")
+                        .c_str(),
+                    L"Reticuloader", MB_ICONWARNING);
     WaitForSingleObject(g_game, INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(g_game, &code);
