@@ -56,11 +56,18 @@ crashes when the neighbourhood opens:
   In all three places the sound is used, Reticuloader skips the use when it was not found (a small piece of code
   next to the game's, jumped to from the place).
 
+Without Unleashed, the base game would also show the Unleashed neighbourhood: the 1.0 neighbourhood window has lost
+its drawing code, and the Unleashed one asks for its pictures by fixed ids. Reticuloader points those 14 ids at the
+1.0 pictures, which `UIGraphics.far` still holds (background 5000 / 5308, three water frames), so the houses stand
+on the 1.0 lots again (`LotLocations.iff` has both sets of places). It also changes one byte in the house picture
+loader, which shrinks houses 1-10 for the larger Unleashed map: they are shown at full size again. The family arrow
+still floats above the house it marks; its cause is not found.
+
 These patches change the running game only, never `Sims.exe`. Its code is encrypted in the file by Steam's DRM and
 decrypted when the game starts, so after resuming the game Reticuloader reads the game's code until every place
 shows (for up to a minute), then patches it, well before the neighbourhood opens. The places are found by their
 bytes, not at fixed addresses, and each must be found exactly once (in game version 1.10.7: +0x61BAD, +0x20153C,
-+0x2019AA, +0x201A29). If they are not found, Reticuloader warns that the game will most likely crash; with all
++0x2019AA, +0x201A29, the ids at +0xA530B to +0xA53FC, the house size at +0x2D1CA). If they are not found, Reticuloader warns that the game will most likely crash; with all
 packs, or with both packs on, nothing is patched. Other gaps, such as careers with Superstar or Makin' Magic but
 without Unleashed, cannot occur with the cut-off.
 
@@ -152,7 +159,7 @@ once used) were checked in builds that simulate those installs.
 ## Not tested
 
 - The game with fewer packs on a real install. In a copy of the game (with the registry value and the saves moved away
-  first), `--start` with the base game only got to the neighbourhood with the patches, mask 0 written, no crash.
+  first), `--start` with the base game only got to the original neighbourhood with the patches (1.0 picture, houses at full size), mask 0 written, no crash.
   Playing a lot, lots that contain objects of a pack left out, and the levels between were not tried. Neither was the
   game without the Deluxe content under later packs: the game passes the whole mask to object scripts, and whether
   one reacts to the missing bit is unknown.

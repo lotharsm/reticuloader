@@ -261,7 +261,8 @@ static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
 // The Legacy Collection's code assumes Unleashed and Makin' Magic. Without Unleashed it never creates the neighbourhood
 // window (cWinNeighborhoodUL, the only one that draws), without Makin' Magic it uses Magic Town's river sound (0x1BEC2)
 // without checking that it was found: either crashes when the neighbourhood opens. So with those packs off,
-// Reticuloader patches the running game in memory (never the file). Its code is encrypted in the file by Steam's DRM
+// Reticuloader patches the running game in memory (never the file); without Unleashed it also restores the original
+// neighbourhood picture and house sizes, or the base game shows the Unleashed map. Its code is encrypted in the file by Steam's DRM
 // and decrypted when it starts, so Reticuloader reads the code until every pattern shows, then patches it, long before
 // the neighbourhood opens. The places are found by pattern, not at fixed addresses.
 struct CodePatch {
@@ -277,6 +278,20 @@ static const CodePatch kPatches[] = {
     {"68 C2 BE 01 00 E8 ?? ?? ?? ?? 8B C8 8B 10 FF 52 38", 10, 7, 0x80, nullptr},
     {"68 C2 BE 01 00 E8 ?? ?? ?? ?? 8B C8 8B 10 FF 52 34", 10, 7, 0x80, nullptr},
     {"68 C2 BE 01 00 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 6A 00 6A 00 6A 00 8B 10 8B C8 FF 52 2C", 16, 13, 0x80, nullptr},
+    // Without Unleashed, the original (1.0) neighbourhood: the Unleashed window loads its pictures by fixed resource
+    // ids (mov ecx,<US id>; mov eax,<other id>; cmove), pointed at the 1.0 pictures UIGraphics.far still holds:
+    // background 6000 / 6308 -> 5000 / 5308, the six water frames 6302-6304 + 6330-6332 / 6309-6311 + 6336-6338 -> the
+    // three 1.0 frames 5302-5304 / 5309-5311, twice. The houses then stand on the 1.0 lots (LotLocations.iff has both).
+    {"B9 70 17 00 00 B8 A4 18 00 00", 0, 10, 0x20, "B9 88 13 00 00 B8 BC 14 00 00"},
+    {"B9 9E 18 00 00 B8 A5 18 00 00", 0, 10, 0x20, "B9 B6 14 00 00 B8 BD 14 00 00"},
+    {"B9 9F 18 00 00 B8 A6 18 00 00", 0, 10, 0x20, "B9 B7 14 00 00 B8 BE 14 00 00"},
+    {"B9 A0 18 00 00 B8 A7 18 00 00", 0, 10, 0x20, "B9 B8 14 00 00 B8 BF 14 00 00"},
+    {"B9 BA 18 00 00 B8 C0 18 00 00", 0, 10, 0x20, "B9 B6 14 00 00 B8 BD 14 00 00"},
+    {"B9 BB 18 00 00 B8 C1 18 00 00", 0, 10, 0x20, "B9 B7 14 00 00 B8 BE 14 00 00"},
+    {"B9 BC 18 00 00 B8 C2 18 00 00", 0, 10, 0x20, "B9 B8 14 00 00 B8 BF 14 00 00"},
+    // and its houses at 1.0 size: the house picture loader shrinks houses 1-10 (sized for the larger Unleashed map)
+    // and keeps 21-30 whole: cmp eax,15h; jl -> cmp eax,1 (houses 1-30 whole; there are no houses 11-20)
+    {"83 F8 15 7C 05 83 F8 1E", 2, 1, 0x20, "01"},
 };
 static const int kPatchCount = sizeof kPatches / sizeof kPatches[0];
 

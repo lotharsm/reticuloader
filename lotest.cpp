@@ -179,10 +179,10 @@ static void PatchTest() {
         for (const CodePatch& c : kPatches) k += PatchNeeded(c, mask);
         return k;
     };
-    CHECK(needed(PackMask(0, false)) == 4 && needed(PackMask(4, true)) == 4 && needed(PackMask(5, false)) == 3 &&
+    CHECK(needed(PackMask(0, false)) == 12 && needed(PackMask(4, true)) == 12 && needed(PackMask(5, false)) == 3 &&
               needed(PackMask(6, true)) == 3 && needed(PackMask(kAllLevel, false)) == 0 && needed(0xFF) == 0 &&
-              needed(0x81) == 1,
-          "PatchNeeded: 4 below Unleashed, 3 below Makin' Magic, none with both");
+              needed(0x81) == 9,
+          "PatchNeeded: 9 without Unleashed, 3 without Makin' Magic, none with both");
     CHECK(ParseBytes("8B ?? 10") == std::vector<int>({0x8B, -1, 0x10}), "ParseBytes");
     CHECK(ParseBytes("8").empty() && ParseBytes("8G").empty() && ParseBytes("8B1").empty() && ParseBytes("?A").empty(),
           "ParseBytes took a malformed pattern");
