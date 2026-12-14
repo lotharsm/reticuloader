@@ -205,10 +205,9 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             const int saved = SavedLevel();
             const int want = saved < 0 ? kAllPacks : std::max(min, std::min(saved, (int)kAllPacks));
             for (int level = min; level <= kAllPacks; ++level) {
-                const std::wstring text = level == 0 ? L"Base game only"
-                                          : level == kAllPacks
-                                              ? L"All packs (as the game starts without Reticuloader)"
-                                              : L"Base game and packs up to " + std::wstring(kPacks[level - 1].name);
+                const std::wstring text = level == 0           ? L"Base game only"
+                                          : level == kAllPacks ? L"All packs"
+                                          : L"Base game and packs up to " + std::wstring(kPacks[level - 1].name);
                 const LRESULT i = SendMessageW(g_packs, CB_ADDSTRING, 0, (LPARAM)text.c_str());
                 SendMessageW(g_packs, CB_SETITEMDATA, i, level);
                 if (level == want) SendMessageW(g_packs, CB_SETCURSEL, i, 0);
