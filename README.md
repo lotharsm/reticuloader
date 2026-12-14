@@ -27,10 +27,24 @@ Reticuloader recognises an argument ending in `Sims.exe` and runs exactly that c
 Steam shows the game as running. Not tested: whether the Steam overlay and play time follow the game. Do not put an
 `-ep` option into the launch options: Reticuloader refuses to start the game with fewer packs then.
 
+**Without the window:** `--start`, as the first argument, starts the game right away with the last choice (`level=` in
+`reticuloader.ini`, saved by **Start game**). It is Reticuloader's own option and is not passed to the game:
+
+    "<game folder>\reticuloader.exe" --start
+    "<game folder>\reticuloader.exe" --start %command%
+
+The window opens instead if no choice has been saved yet (the first start decides which packs stay locked, so it is
+never made silently), or if the game cannot be started with that choice (after the error message, for example when
+Steam is not running). The choice is checked as in the window: never below a pack the game has run with.
+
 **Proton / Wine:** under Proton, `%command%` is the Linux command line, so a Windows exe cannot simply go in front of
 it. Replacing the exe inside it should work (not tested):
 
     bash -c 'exec "${@/Sims.exe/reticuloader.exe}"' -- %command%
+
+With `--start` (not tested either), the option has to follow the replaced exe:
+
+    bash -c 'a=(); for x; do a+=("${x/Sims.exe/reticuloader.exe}"); [[ $x == *Sims.exe ]] && a+=(--start); done; exec "${a[@]}"' -- %command%
 
 The window uses only user32, gdi32 and comctl32, which Wine supports.
 

@@ -8,6 +8,7 @@
 // The game: the Sims.exe named on the command line (Steam launch options `"<game>\reticuloader.exe" %command%`, which
 // then runs exactly that command line), else the Sims.exe in this exe's own folder. Nothing else is searched. It waits
 // for the game to exit, so that Steam sees the game running as long as it runs; its exit code is the game's.
+// `reticuloader.exe --start [...]` starts the game with the last choice without showing the window.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -34,9 +35,8 @@ static bool EndsWithSims(const std::wstring& p) {
     return p.size() >= 9 && !_wcsicmp(p.c_str() + p.size() - 9, L"\\Sims.exe");
 }
 
-// this exe's command line without its own name (as Steam's %command% passed it)
-static std::wstring CommandTail() {
-    const wchar_t* c = GetCommandLineW();
+// the command line after its first argument and the blanks behind it
+static const wchar_t* SkipArg(const wchar_t* c) {
     if (*c == L'"') {
         ++c;
         while (*c && *c != L'"') ++c;
@@ -48,15 +48,22 @@ static std::wstring CommandTail() {
     return c;
 }
 
-// the game, from the command line or next to this exe; false if there is none
+// --start, Reticuloader's own option, comes first: start the game with the last choice, without the window
+static bool g_direct;
+
+// the game, from the command line or next to this exe; false if there is none. The rest of the command line (after
+// this exe's name and --start, as Steam's %command% passed it) goes to the game.
 static bool FindGame() {
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    const std::wstring tail = CommandTail();
-    if (argv && argc >= 2 && EndsWithSims(argv[1]) && Exists(argv[1])) {
+    g_direct = argv && argc >= 2 && !_wcsicmp(argv[1], L"--start");
+    const int first = g_direct ? 2 : 1;
+    const wchar_t* c = SkipArg(GetCommandLineW());
+    const std::wstring tail = g_direct ? SkipArg(c) : c;
+    if (argv && argc > first && EndsWithSims(argv[first]) && Exists(argv[first])) {
         wchar_t full[MAX_PATH * 2];
-        const DWORD n = GetFullPathNameW(argv[1], MAX_PATH * 2, full, nullptr);
-        g_exe = n && n < MAX_PATH * 2 ? full : argv[1];
+        const DWORD n = GetFullPathNameW(argv[first], MAX_PATH * 2, full, nullptr);
+        g_exe = n && n < MAX_PATH * 2 ? full : argv[first];
         g_cmd = tail;  // exactly what Steam gave
     } else {
         wchar_t self[MAX_PATH * 2];
@@ -87,31 +94,35 @@ static void Status() {
                                        : L"");
 }
 
-// the level in the list, raised to MinLevel again (the game may have run since the window opened)
+// the last choice (level= in reticuloader.ini), -1 if there is none yet
+static int SavedLevel() { return (int)GetPrivateProfileIntW(L"packs", L"level", -1, g_record.c_str()); }
+
+// the level in the list
 static int ChosenLevel() {
     const LRESULT i = SendMessageW(g_packs, CB_GETCURSEL, 0, 0);
-    const int level = i == CB_ERR ? kAllPacks : (int)SendMessageW(g_packs, CB_GETITEMDATA, i, 0);
-    return std::max(level, MinLevel());
-}
-
-static void Fail(HWND w, const std::wstring& why) {
-    MessageBoxW(w, (L"The game was not started: " + why).c_str(), L"Reticuloader", MB_ICONERROR);
+    return i == CB_ERR ? kAllPacks : (int)SendMessageW(g_packs, CB_GETITEMDATA, i, 0);
 }
 
 // With fewer packs than all the game must get -ep, or it runs once with every pack, which cannot be undone: so it
-// starts suspended, and is ended unstarted if the option cannot be let through.
-static void Start(HWND w) {
-    const int level = ChosenLevel();
+// starts suspended, and is ended unstarted if the option cannot be let through. The level is raised to MinLevel again
+// (the game may have run since the window opened or the level was saved). w: the window, nullptr with --start.
+// False if the game was not started (the reason shown).
+static bool Start(HWND w, int level) {
+    level = std::max(std::min(level, (int)kAllPacks), MinLevel());
+    auto Fail = [w](const std::wstring& why) {
+        MessageBoxW(w, (L"The game was not started: " + why).c_str(), L"Reticuloader", MB_ICONERROR);
+        return false;
+    };
     if (!WritePrivateProfileStringW(L"packs", L"level", std::to_wstring(level).c_str(), g_record.c_str()))
-        return Fail(w, L"could not write " + g_record);
+        return Fail(L"could not write " + g_record);
     const bool fewer = level < kAllPacks;
     OptionSlot slot;
     if (fewer) {
-        if (!SteamRunning()) return Fail(w, L"for fewer packs than all, start Steam first.");
+        if (!SteamRunning()) return Fail(L"for fewer packs than all, start Steam first.");
         if (HasEpOption(g_cmd))
-            return Fail(w, L"the command line already has an -ep option (Steam launch options?): remove it, "
-                           L"or choose all packs.");
-        if (const wchar_t* why = FindOptionSlot(ReadWhole(g_exe), &slot)) return Fail(w, why);
+            return Fail(L"the command line already has an -ep option (Steam launch options?): remove it, "
+                        L"or choose all packs.");
+        if (const wchar_t* why = FindOptionSlot(ReadWhole(g_exe), &slot)) return Fail(why);
     }
     const std::wstring line = fewer ? g_cmd + L" " + PackOption(level) : g_cmd;
     std::vector<wchar_t> cmd(line.begin(), line.end());
@@ -122,13 +133,13 @@ static void Start(HWND w) {
                         g_dir.c_str(), &si, &pi)) {
         wchar_t m[64];
         swprintf_s(m, L" could not be started (error %lu)", GetLastError());
-        return Fail(w, g_exe + m);
+        return Fail(g_exe + m);
     }
     auto end = [&](const std::wstring& why) {  // the game never ran
         TerminateProcess(pi.hProcess, 1);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
-        Fail(w, why);
+        return Fail(why);
     };
     if (const wchar_t* why = fewer ? AllowEpOption(pi.hProcess, slot) : nullptr) return end(why);
     const UINT used = GetPrivateProfileIntW(L"packs", L"used", 0, g_record.c_str());
@@ -139,7 +150,8 @@ static void Start(HWND w) {
     CloseHandle(pi.hThread);
     g_level = level;
     g_game = pi.hProcess;
-    DestroyWindow(w);
+    if (w) DestroyWindow(w);
+    return true;
 }
 
 static HFONT g_font, g_bold;
@@ -190,8 +202,8 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowPos(w, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
             // only the levels allowed: packs the game has run with cannot be left out
             const int min = MinLevel();
-            const int saved = (int)GetPrivateProfileIntW(L"packs", L"level", kAllPacks, g_record.c_str());
-            const int want = std::max(min, std::min(saved, kAllPacks));
+            const int saved = SavedLevel();
+            const int want = saved < 0 ? kAllPacks : std::max(min, std::min(saved, (int)kAllPacks));
             for (int level = min; level <= kAllPacks; ++level) {
                 const std::wstring text = level == 0 ? L"Base game only"
                                           : level == kAllPacks
@@ -210,7 +222,7 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode((HDC)wp, TRANSPARENT);
             return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
         case WM_COMMAND:
-            if (LOWORD(wp) == kIdStart) Start(w);
+            if (LOWORD(wp) == kIdStart) Start(w, ChosenLevel());
             if (LOWORD(wp) == IDCANCEL) DestroyWindow(w);  // Esc
             return 0;
         case WM_CLOSE:
@@ -221,6 +233,29 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);
+}
+
+// the window, until it is closed or has started the game (g_game)
+static void RunWindow(HINSTANCE inst, int show) {
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = inst;
+    wc.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW);
+    wc.hIcon = LoadIconW(nullptr, (LPCWSTR)IDI_APPLICATION);
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.lpszClassName = L"Reticuloader";
+    RegisterClassW(&wc);
+    HWND w = CreateWindowExW(0, wc.lpszClassName, L"Reticuloader",
+                             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT,
+                             CW_USEDEFAULT, 100, 100, nullptr, nullptr, inst, nullptr);
+    if (!w) return;
+    ShowWindow(w, show);
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+        if (IsDialogMessageW(w, &m)) continue;
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
@@ -235,25 +270,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
                     L"Reticuloader", MB_ICONERROR);
         return 1;
     }
-    WNDCLASSW wc = {};
-    wc.lpfnWndProc = WndProc;
-    wc.hInstance = inst;
-    wc.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW);
-    wc.hIcon = LoadIconW(nullptr, (LPCWSTR)IDI_APPLICATION);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    wc.lpszClassName = L"Reticuloader";
-    RegisterClassW(&wc);
-    HWND w = CreateWindowExW(0, wc.lpszClassName, L"Reticuloader",
-                             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT,
-                             CW_USEDEFAULT, 100, 100, nullptr, nullptr, inst, nullptr);
-    if (!w) return 1;
-    ShowWindow(w, show);
-    MSG m;
-    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        if (IsDialogMessageW(w, &m)) continue;
-        TranslateMessage(&m);
-        DispatchMessageW(&m);
-    }
+    // --start: the last choice without the window. The window instead if there is no choice yet (the first start
+    // decides which packs are locked for good) or the game could not be started.
+    if (!g_direct || SavedLevel() < 0 || !Start(nullptr, SavedLevel())) RunWindow(inst, show);
     if (!g_game) return 0;
     WaitForSingleObject(g_game, INFINITE);
     DWORD code = 0;
