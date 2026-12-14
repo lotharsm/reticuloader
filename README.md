@@ -1,8 +1,8 @@
 # Reticuloader
 
-> **Choose your expansion packs before you start the game for the first time.** Once the game has run with a pack,
-> that pack can never be switched off again (your saves depend on it). On an install that has already been played
-> with every pack, Reticuloader can only offer "All packs".
+> **Choose your expansion packs before you start the game for the first time.** Once the game has run with a pack or
+> the Deluxe content, it can never be switched off again (your saves depend on it). On an install that has already
+> been played with everything, Reticuloader can only offer "All packs" with the Deluxe content.
 
 Reticuloader is a small launcher for The Sims Legacy Collection (Steam, Windows). It lets you start the game with
 fewer expansion packs (for example, the base game only), and shows whether the
@@ -18,6 +18,11 @@ Copy `reticuloader.exe` into the game folder, next to `Sims.exe`.
 
 Start `reticuloader.exe`, choose the packs and press **Start game**. Steam must be running. Reticuloader remembers
 your choice for the next time.
+
+**Deluxe content** (the objects, clothes, floors and walls of The Sims Deluxe Edition) is not an expansion pack, so
+it has a checkbox of its own. It can be switched off from Hot Date up; below Hot Date the game cannot use it.
+
+![The Reticuloader window with the Deluxe content checkbox](docs/deluxe.png)
 
 To start it from Steam, set the game's launch options (Properties > General > Launch options) to:
 

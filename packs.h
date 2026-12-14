@@ -10,7 +10,7 @@
 //
 // The packs are offered as a cut-off (the base game and every pack up to one), never one by one: the game checks the
 // mask partly as a number (mask >= 4 and the like), so a gap would load parts of a pack that is off, and pets and
-// careers expect the packs to be switched off from the top.
+// careers expect the packs to be switched off from the top. The Deluxe content is not a pack: a checkbox (kDeluxe).
 //
 // A pack the game has run with can never be switched off again: the game breaks (its objects, careers and Sims are in
 // the saves from then on). UsedPacks finds what it has run with: the mask the game writes to the registry at every
@@ -38,28 +38,60 @@ struct Pack {
     const wchar_t* name;
 };
 
-// in the order of the mask's bits (0x01 to 0x80); Deluxe's code also sets Livin' Large (0x11), on below it anyway
+// in the order of the mask's bits (0x01 to 0x80)
 static const Pack kPacks[] = {
     {"ll", L"Livin' Large"}, {"hp", L"House Party"}, {"hd", L"Hot Date"},  {"vc", L"Vacation"},
     {"de", L"Deluxe"},       {"ul", L"Unleashed"},   {"ss", L"Superstar"}, {"sp", L"Makin' Magic"},
 };
-static const int kAllPacks = sizeof kPacks / sizeof kPacks[0];  // the level the game picks itself
+static const int kAllPacks = sizeof kPacks / sizeof kPacks[0];
 
-// level n: the base game and the first n packs
-static unsigned PackMask(int level) { return level <= 0 ? 0 : (1u << (level < kAllPacks ? level : kAllPacks)) - 1; }
+// Deluxe (bit 0x10) is not a pack but the Deluxe Edition's content (Deluxe\Deluxe.far: objects, clothes, floors, walls,
+// sounds), chosen with a checkbox apart from the level. Its code also sets Livin' Large (0x11). It is offered from Hot
+// Date up only: the game's "mask >= 4" checks load the content Hot Date and later packs share (ExpansionShared), and
+// Deluxe's bit alone passes them. Above Hot Date it changes no numeric check (they are >= 4, 0x20 and 0x40).
+static const int kDeluxe = 4;  // its index in kPacks
+static const unsigned kDeluxeBit = 1u << kDeluxe;
+static const int kDeluxeFrom = 3;  // the lowest level with the Deluxe content: Hot Date
 
-// the lowest level that keeps every pack in used on
+// Levels count the packs only: level n is the base game and the first n packs, kAllLevel all of them.
+static const int kAllLevel = kAllPacks - 1;
+
+// the kPacks index of the last pack of a level (1 to kAllLevel)
+static int LevelPack(int level) { return level - 1 + (level > kDeluxe ? 1 : 0); }
+
+// the window's list entry for a level
+static std::wstring LevelText(int level) {
+    if (level <= 0) return L"Base game only";
+    if (level >= kAllLevel) return L"All packs";
+    return L"Base game and packs up to " + std::wstring(kPacks[LevelPack(level)].name);
+}
+
+// the game's mask for a level, with the Deluxe content or without (dropped below kDeluxeFrom)
+static unsigned PackMask(int level, bool deluxe) {
+    unsigned m = 0;
+    for (int n = 1; n <= level && n <= kAllLevel; ++n) m |= 1u << LevelPack(n);
+    return m | (deluxe && level >= kDeluxeFrom ? kDeluxeBit : 0);
+}
+
+// the lowest level that keeps every pack in used on; the Deluxe content used needs kDeluxeFrom
 static int PackLevelFor(unsigned used) {
-    int level = 0;
-    for (int i = 0; i < kAllPacks; ++i)
-        if (used >> i & 1) level = i + 1;
+    int level = used & kDeluxeBit ? kDeluxeFrom : 0;
+    for (int n = 1; n <= kAllLevel; ++n)
+        if (used >> LevelPack(n) & 1) level = level > n ? level : n;
     return level;
 }
 
-// the start option for a level below all packs: "-ep:" and the codes
-static std::wstring PackOption(int level) {
+// the note on what must stay on, for a level from PackLevelFor (1 to kAllLevel - 1)
+static std::wstring UsedText(int level, bool deluxe) {
+    return L"The game has run with packs up to " + std::wstring(kPacks[LevelPack(level)].name) +
+           (deluxe ? L" and the Deluxe content" : L"") + L": these stay on.";
+}
+
+// the start option for a mask below all packs: "-ep:" and the codes
+static std::wstring PackOption(unsigned mask) {
     std::wstring s = L"-ep:";
-    for (int i = 0; i < level; ++i) s += std::wstring(kPacks[i].code, kPacks[i].code + 2);
+    for (int i = 0; i < kAllPacks; ++i)
+        if (mask >> i & 1) s += std::wstring(kPacks[i].code, kPacks[i].code + 2);
     return s;
 }
 

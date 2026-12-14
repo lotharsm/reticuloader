@@ -38,11 +38,32 @@ static std::vector<BYTE> MadeUpExe(const char* rdata, size_t rdataLen, const DWO
 static volatile DWORD g_list[2] = {1, 2};  // in lotest's own .data, for AllowEpOption on this process
 
 static void PackTest(const wchar_t* simsExe) {
-    CHECK(PackOption(0) == L"-ep:" && PackOption(2) == L"-ep:llhp" && PackOption(7) == L"-ep:llhphdvcdeulss",
+    CHECK(!strcmp(kPacks[kDeluxe].code, "de") && kDeluxeBit == 0x10 && !strcmp(kPacks[kDeluxeFrom - 1].code, "hd"),
+          "kDeluxe / kDeluxeFrom are not Deluxe and Hot Date");
+    CHECK(PackMask(0, false) == 0 && PackMask(2, false) == 0x03 && PackMask(4, false) == 0x0F &&
+              PackMask(5, false) == 0x2F && PackMask(kAllLevel, false) == 0xEF && PackMask(kAllLevel, true) == 0xFF,
+          "PackMask without / with all of Deluxe");
+    CHECK(PackMask(3, true) == 0x17 && PackMask(5, true) == 0x3F, "PackMask with Deluxe from Hot Date");
+    CHECK(PackMask(0, true) == 0 && PackMask(2, true) == 0x03, "PackMask must drop Deluxe below Hot Date");
+    for (int l = 0; l <= kAllLevel; ++l) {
+        CHECK(PackLevelFor(PackMask(l, false)) == l, "PackLevelFor(PackMask(%d, false))", l);
+        if (l >= kDeluxeFrom) CHECK(PackLevelFor(PackMask(l, true)) == l, "PackLevelFor(PackMask(%d, true))", l);
+    }
+    CHECK(PackLevelFor(0x80) == kAllLevel && PackLevelFor(0x20) == 5,
+          "PackLevelFor with a gap must keep every pack below");
+    CHECK(PackLevelFor(0x10) == kDeluxeFrom && PackLevelFor(0x11) == kDeluxeFrom,
+          "PackLevelFor: the Deluxe content used needs Hot Date");
+    CHECK(PackOption(0) == L"-ep:" && PackOption(0x03) == L"-ep:llhp" && PackOption(0x7F) == L"-ep:llhphdvcdeulss" &&
+              PackOption(0xEF) == L"-ep:llhphdvculsssp",
           "PackOption");
-    CHECK(PackMask(0) == 0 && PackMask(7) == 0x7F && PackMask(kAllPacks) == 0xFF, "PackMask");
-    for (int l = 0; l <= kAllPacks; ++l) CHECK(PackLevelFor(PackMask(l)) == l, "PackLevelFor(PackMask(%d))", l);
-    CHECK(PackLevelFor(0x10) == 5 && PackLevelFor(0x80) == 8, "PackLevelFor with a gap must keep every pack below");
+    CHECK(LevelText(0) == L"Base game only" && LevelText(4) == L"Base game and packs up to Vacation" &&
+              LevelText(5) == L"Base game and packs up to Unleashed" &&
+              LevelText(6) == L"Base game and packs up to Superstar" && LevelText(kAllLevel) == L"All packs",
+          "LevelText");
+    CHECK(UsedText(1, false) == L"The game has run with packs up to Livin' Large: these stay on." &&
+              UsedText(5, true) ==
+                  L"The game has run with packs up to Unleashed and the Deluxe content: these stay on.",
+          "UsedText");
 
     PackUse u;
     CHECK(UsedPacks(u) == 0, "nothing known: no pack used");

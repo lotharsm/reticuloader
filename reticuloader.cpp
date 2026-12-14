@@ -1,7 +1,8 @@
 // Reticuloader (reticuloader.exe): a launcher for The Sims Legacy Collection that chooses the expansion packs the game
 // starts with.
 //
-// The window offers the packs as a cut-off (packs.h), never below a pack the game has already run with, shows whether
+// The window offers the packs as a cut-off (packs.h), never below a pack the game has already run with, and the Deluxe
+// content as a checkbox (from Hot Date up, locked on once the game has run with it), shows whether
 // the Reticulayer mod is available (its files next to Sims.exe: msvfw32.dll or version.dll, and reticulayer.dll; a
 // separate project, which Reticuloader neither needs nor changes), and starts the game.
 //
@@ -19,15 +20,16 @@
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='x86' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
-enum { kIdStart = 11, kIdStatus = 12, kIdPacks = 13, kIdLayer = 14 };  // not IDOK / IDCANCEL (Enter, Esc)
+enum { kIdStart = 11, kIdStatus = 12, kIdPacks = 13, kIdLayer = 14, kIdDeluxe = 15 };  // not IDOK / IDCANCEL
 
 static std::wstring g_exe, g_cmd, g_dir;  // the game, its command line, its folder
-static std::wstring g_record;             // reticuloader.ini: the pack level chosen, the packs started with
-static HWND g_status, g_packs, g_layer;
+static std::wstring g_record;             // reticuloader.ini: the choice, the packs started with
+static HWND g_status, g_packs, g_layer, g_deluxe;
 static bool g_layerOk;  // Reticulayer: msvfw32.dll or version.dll, and reticulayer.dll, next to Sims.exe
-static HANDLE g_game = nullptr;  // the started game, waited for after the window closes
-static int g_level = kAllPacks;  // the pack level it was started with
-static int g_before = -1;        // SIMS_GAME_EDITION before the start
+static bool g_deluxeWant = true;  // the checkbox as the user set it (it is off and disabled below Hot Date)
+static HANDLE g_game = nullptr;   // the started game, waited for after the window closes
+static unsigned g_mask = 0xFF;    // the pack mask it was started with
+static int g_before = -1;         // SIMS_GAME_EDITION before the start
 
 static bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
@@ -79,52 +81,65 @@ static bool FindGame() {
     return Exists(g_exe);
 }
 
-// the lowest pack level allowed: every pack the game has run with stays on
-static int MinLevel() { return PackLevelFor(UsedPacks(ReadPackUse(g_dir, g_record))); }
+// the packs (and the Deluxe content) the game has run with: they stay on
+static unsigned Used() { return UsedPacks(ReadPackUse(g_dir, g_record)); }
 
 // Reticulayer available or not (in green or red, WM_CTLCOLORSTATIC), and the packs that can no longer be left out
 static void Status() {
     g_layerOk = (Exists(g_dir + L"\\msvfw32.dll") || Exists(g_dir + L"\\version.dll")) &&
                 Exists(g_dir + L"\\reticulayer.dll");
     SetWindowTextW(g_layer, g_layerOk ? L"Reticulayer is available" : L"Reticulayer is not available");
-    const int min = MinLevel();
-    SetWindowTextW(g_status, min >= kAllPacks ? L"The game has run with every pack: none can be left out any more."
-                             : min > 0 ? (L"The game has run with packs up to " + std::wstring(kPacks[min - 1].name) +
-                                          L": these stay on.").c_str()
-                                       : L"");
+    const unsigned used = Used();
+    const int min = PackLevelFor(used);
+    SetWindowTextW(g_status, min >= kAllLevel ? L"The game has run with every pack: none can be left out any more."
+                             : min > 0        ? UsedText(min, used & kDeluxeBit).c_str()
+                                              : L"");
 }
 
-// the last choice (level= in reticuloader.ini), -1 if there is none yet
-static int SavedLevel() { return (int)GetPrivateProfileIntW(L"packs", L"level", -1, g_record.c_str()); }
+// the last choice in reticuloader.ini, [choice] level= (-1 if there is none yet) and deluxe= (on if not saved). Not
+// [packs] level=: earlier builds saved levels with Deluxe as level 5 there, which would now mean one pack more.
+static int SavedLevel() { return (int)GetPrivateProfileIntW(L"choice", L"level", -1, g_record.c_str()); }
+static bool SavedDeluxe() { return GetPrivateProfileIntW(L"choice", L"deluxe", 1, g_record.c_str()) != 0; }
 
 // the level in the list
 static int ChosenLevel() {
     const LRESULT i = SendMessageW(g_packs, CB_GETCURSEL, 0, 0);
-    return i == CB_ERR ? kAllPacks : (int)SendMessageW(g_packs, CB_GETITEMDATA, i, 0);
+    return i == CB_ERR ? kAllLevel : (int)SendMessageW(g_packs, CB_GETITEMDATA, i, 0);
+}
+
+// the checkbox for the level in the list: off and disabled below Hot Date, on and disabled once the game has run with
+// the Deluxe content, else as the user set it
+static void SyncDeluxe() {
+    const bool allowed = ChosenLevel() >= kDeluxeFrom, locked = (Used() & kDeluxeBit) != 0;
+    EnableWindow(g_deluxe, allowed && !locked);
+    SendMessageW(g_deluxe, BM_SETCHECK, allowed && (locked || g_deluxeWant) ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
 // With fewer packs than all the game must get -ep, or it runs once with every pack, which cannot be undone: so it
-// starts suspended, and is ended unstarted if the option cannot be let through. The level is raised to MinLevel again
-// (the game may have run since the window opened or the level was saved). w: the window, nullptr with --start.
-// False if the game was not started (the reason shown).
-static bool Start(HWND w, int level) {
-    level = std::max(std::min(level, (int)kAllPacks), MinLevel());
+// starts suspended, and is ended unstarted if the option cannot be let through. The level is raised to what the game
+// has run with again, and the Deluxe content kept on once used (the game may have run since the window opened or the
+// choice was saved). w: the window, nullptr with --start. False if the game was not started (the reason shown).
+static bool Start(HWND w, int level, bool deluxe) {
+    const unsigned used = Used();
+    level = std::max(std::min(level, (int)kAllLevel), PackLevelFor(used));
     auto Fail = [w](const std::wstring& why) {
         MessageBoxW(w, (L"The game was not started: " + why).c_str(), L"Reticuloader", MB_ICONERROR);
         return false;
     };
-    if (!WritePrivateProfileStringW(L"packs", L"level", std::to_wstring(level).c_str(), g_record.c_str()))
+    if (!WritePrivateProfileStringW(L"choice", L"level", std::to_wstring(level).c_str(), g_record.c_str()) ||
+        !WritePrivateProfileStringW(L"choice", L"deluxe", deluxe ? L"1" : L"0", g_record.c_str()))
         return Fail(L"could not write " + g_record);
-    const bool fewer = level < kAllPacks;
+    const unsigned mask = PackMask(level, deluxe || (used & kDeluxeBit));
+    const bool fewer = mask != 0xFF;
     OptionSlot slot;
     if (fewer) {
-        if (!SteamRunning()) return Fail(L"for fewer packs than all, start Steam first.");
+        if (!SteamRunning()) return Fail(L"to leave out packs or the Deluxe content, start Steam first.");
         if (HasEpOption(g_cmd))
             return Fail(L"the command line already has an -ep option (Steam launch options?): remove it, "
-                        L"or choose all packs.");
+                        L"or choose all packs with the Deluxe content.");
         if (const wchar_t* why = FindOptionSlot(ReadWhole(g_exe), &slot)) return Fail(why);
     }
-    const std::wstring line = fewer ? g_cmd + L" " + PackOption(level) : g_cmd;
+    const std::wstring line = fewer ? g_cmd + L" " + PackOption(mask) : g_cmd;
     std::vector<wchar_t> cmd(line.begin(), line.end());
     cmd.push_back(0);
     STARTUPINFOW si = {sizeof si};
@@ -142,13 +157,12 @@ static bool Start(HWND w, int level) {
         return Fail(why);
     };
     if (const wchar_t* why = fewer ? AllowEpOption(pi.hProcess, slot) : nullptr) return end(why);
-    const UINT used = GetPrivateProfileIntW(L"packs", L"used", 0, g_record.c_str());
-    WritePrivateProfileStringW(L"packs", L"used", std::to_wstring((used | PackMask(level)) & 0xFF).c_str(),
-                               g_record.c_str());
+    const UINT record = GetPrivateProfileIntW(L"packs", L"used", 0, g_record.c_str());
+    WritePrivateProfileStringW(L"packs", L"used", std::to_wstring((record | mask) & 0xFF).c_str(), g_record.c_str());
     g_before = RegistryPacks();
     if (fewer && ResumeThread(pi.hThread) == (DWORD)-1) return end(L"the game could not be resumed.");
     CloseHandle(pi.hThread);
-    g_level = level;
+    g_mask = mask;
     g_game = pi.hProcess;
     if (w) DestroyWindow(w);
     return true;
@@ -164,7 +178,7 @@ static HWND Child(HWND parent, const wchar_t* cls, const wchar_t* text, DWORD st
     return c;
 }
 
-// The pack list, the status lines and the button. Returns the client size needed.
+// The pack list, the Deluxe checkbox, the status lines and the button. Returns the client size needed.
 static SIZE Layout(HWND w) {
     HDC dc = GetDC(w);
     const int dpi = GetDeviceCaps(dc, LOGPIXELSY);
@@ -182,7 +196,10 @@ static SIZE Layout(HWND w) {
     SendMessageW(h, WM_SETFONT, (WPARAM)g_bold, FALSE);
     g_packs = Child(w, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, margin + S(130), y,
                     width - 2 * margin - S(130), S(300), kIdPacks);
-    y += S(38);
+    y += S(34);
+    g_deluxe = Child(w, L"BUTTON", L"Deluxe content (objects, clothes, floors and walls of the Deluxe Edition)",
+                     BS_AUTOCHECKBOX | WS_TABSTOP, margin + S(130), y, width - 2 * margin - S(130), S(22), kIdDeluxe);
+    y += S(34);
     g_status = Child(w, L"STATIC", L"", SS_LEFT | SS_NOPREFIX, margin, y, width - 2 * margin, S(20), kIdStatus);
     y += S(32);
     g_layer = Child(w, L"STATIC", L"", SS_LEFT | SS_NOPREFIX, margin, y + S(5), width - 3 * margin - btnW, S(20),
@@ -201,17 +218,16 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             AdjustWindowRect(&r, style, FALSE);
             SetWindowPos(w, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
             // only the levels allowed: packs the game has run with cannot be left out
-            const int min = MinLevel();
+            const int min = PackLevelFor(Used());
             const int saved = SavedLevel();
-            const int want = saved < 0 ? kAllPacks : std::max(min, std::min(saved, (int)kAllPacks));
-            for (int level = min; level <= kAllPacks; ++level) {
-                const std::wstring text = level == 0           ? L"Base game only"
-                                          : level == kAllPacks ? L"All packs"
-                                          : L"Base game and packs up to " + std::wstring(kPacks[level - 1].name);
-                const LRESULT i = SendMessageW(g_packs, CB_ADDSTRING, 0, (LPARAM)text.c_str());
+            const int want = saved < 0 ? kAllLevel : std::max(min, std::min(saved, (int)kAllLevel));
+            for (int level = min; level <= kAllLevel; ++level) {
+                const LRESULT i = SendMessageW(g_packs, CB_ADDSTRING, 0, (LPARAM)LevelText(level).c_str());
                 SendMessageW(g_packs, CB_SETITEMDATA, i, level);
                 if (level == want) SendMessageW(g_packs, CB_SETCURSEL, i, 0);
             }
+            g_deluxeWant = SavedDeluxe();
+            SyncDeluxe();
             Status();
             return 0;
         }
@@ -221,7 +237,10 @@ static LRESULT CALLBACK WndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode((HDC)wp, TRANSPARENT);
             return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
         case WM_COMMAND:
-            if (LOWORD(wp) == kIdStart) Start(w, ChosenLevel());
+            if (LOWORD(wp) == kIdStart) Start(w, ChosenLevel(), g_deluxeWant);
+            if (LOWORD(wp) == kIdPacks && HIWORD(wp) == CBN_SELCHANGE) SyncDeluxe();
+            if (LOWORD(wp) == kIdDeluxe && HIWORD(wp) == BN_CLICKED)
+                g_deluxeWant = SendMessageW(g_deluxe, BM_GETCHECK, 0, 0) == BST_CHECKED;
             if (LOWORD(wp) == IDCANCEL) DestroyWindow(w);  // Esc
             return 0;
         case WM_CLOSE:
@@ -271,7 +290,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
     }
     // --start: the last choice without the window. The window instead if there is no choice yet (the first start
     // decides which packs are locked for good) or the game could not be started.
-    if (!g_direct || SavedLevel() < 0 || !Start(nullptr, SavedLevel())) RunWindow(inst, show);
+    if (!g_direct || SavedLevel() < 0 || !Start(nullptr, SavedLevel(), SavedDeluxe())) RunWindow(inst, show);
     if (!g_game) return 0;
     WaitForSingleObject(g_game, INFINITE);
     DWORD code = 0;
@@ -280,14 +299,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
     // the game writes the packs it ran with at every start: the only confirmation that -ep took effect (unchanged and
     // not the chosen mask: the game did not get as far as writing it, or ran elsewhere, so nothing is known)
     const int ran = RegistryPacks();
-    if (g_level < kAllPacks && (unsigned)ran != PackMask(g_level)) {
+    if (g_mask != 0xFF && (unsigned)ran != g_mask) {
         wchar_t m[240];
         if (ran == g_before)
             swprintf_s(m, L"The pack choice could not be confirmed: the game did not write the packs it ran with "
                           L"(SIMS_GAME_EDITION is still %d).", ran);
         else
             swprintf_s(m, L"The game ran with the pack mask %d, not %u as chosen: the pack choice did not take effect.",
-                       ran, PackMask(g_level));
+                       ran, g_mask);
         MessageBoxW(nullptr, m, L"Reticuloader", MB_ICONWARNING);
     }
     return (int)code;
