@@ -9,8 +9,9 @@
 > been played with everything, Reticuloader can only start it with all packs and the Deluxe content.
 
 Reticuloader lets The Sims Legacy Collection (Steam, Windows) start with fewer expansion packs, for example the base
-game only. It is a small DLL next to the game: there is nothing to launch, and you choose the packs in a text file.
-With Unleashed left out, the base game shows the original neighbourhood again (the 1.0 picture, houses at full size).
+game only. It is a single file you put in the game folder: there is nothing extra to start, and you choose the packs
+in a text file. With Unleashed left out, the game shows the neighbourhood as it looked in the original release of The
+Sims again (its own picture, houses at full size).
 Tested with game version 1.10.7 (see [Tested game versions](TECHNICAL.md#tested-game-versions)).
 
 ## Install
@@ -42,23 +43,23 @@ Open `reticuloader.ini` in a text editor and set `up_to`:
 Without `reticuloader.ini`, or with `up_to` missing or empty, the game does not start: Reticuloader never switches
 on every pack by accident. Use `up_to = all` for every pack.
 
-A `reticuloader.ini` saved by the earlier Reticuloader exe keeps its choice.
+A `reticuloader.ini` from an earlier Reticuloader version keeps its choice.
 
 `deluxe = 1` or `0` switches the **Deluxe content** (the objects, clothes, floors and walls of The Sims Deluxe
 Edition). It can be left out from Hot Date up only; below Hot Date the game cannot use it.
 
 Reticuloader never starts the game with fewer packs than it has already run with: a lower choice is raised, and
-`reticuloader.log` next to `Sims.exe` says so. If something goes wrong (the choice is not readable, the game's code
-cannot be patched for fewer packs, or the pack choice does not reach the game), the game does not start at all, a
-message says why, and the reason is in `reticuloader.log` too.
+`reticuloader.log` next to `Sims.exe` says so. If something goes wrong (the choice cannot be read, Reticuloader does
+not know this version of the game, or the game does not take the choice), the game does not start at all, a message
+says why, and the reason is in `reticuloader.log` too.
 
 ## Other mods
 
 [Reticulayer](https://github.com/lotharsm/reticulayer) (`msvfw32.dll` or `version.dll`) and SimsModLoader
-(`winmm.dll`) use other DLL names, so all of them can be installed together.
+(`winmm.dll`) use other file names, so all of them can be installed together.
 
-**Proton** (not tested): Proton loads its own built-in `dwmapi.dll` unless told otherwise, and then the game starts with
-**every pack**. Before the first start, set the game's launch options (Properties > General > Launch options) to:
+**Proton** (not tested): Proton uses its own file named `dwmapi.dll` unless told otherwise, and then the game starts
+with **every pack**. Before the first start, set the game's launch options (Properties > General > Launch options) to:
 
     WINEDLLOVERRIDES="dwmapi=n,b" %command%
 
