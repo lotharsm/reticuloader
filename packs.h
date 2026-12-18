@@ -16,8 +16,8 @@
 // A pack the game has run with can never be switched off again: the game breaks (its objects, careers and Sims are in
 // the saves from then on). UsedPacks finds what it has run with: the mask the game writes to the registry at every
 // start (HKCU\Software\Electronic Arts\The Sims 25, SIMS_GAME_EDITION), Reticuloader's own record (reticuloader.ini,
-// [packs] used=, written at each start), and, when neither exists, UserData\Options.iff in the saves (Saved Games\
-// Electronic Arts\The Sims 25, where the game keeps them) or in the game folder: the game writes it, the template
+// [packs] used=, written at each start), and, without the registry value, UserData\Options.iff in the saves (Saved
+// Games\Electronic Arts\The Sims 25, where the game keeps them) or in the game folder: the game writes it, the template
 // UserData folders do not have it, so it means the game has run with packs unknown: all count as used.
 #pragma once
 #include <windows.h>
@@ -47,9 +47,10 @@ static const Pack kPacks[] = {
 static const int kAllPacks = sizeof kPacks / sizeof kPacks[0];
 
 // Deluxe (bit 0x10) is not a pack but the Deluxe Edition's content (Deluxe\Deluxe.far: objects, clothes, floors, walls,
-// sounds), chosen with a checkbox apart from the level. Its code also sets Livin' Large (0x11). It is offered from Hot
-// Date up only: the game's "mask >= 4" checks load the content Hot Date and later packs share (ExpansionShared), and
-// Deluxe's bit alone passes them. Above Hot Date it changes no numeric check (they are >= 4, 0x20 and 0x40).
+// sounds), chosen apart from the level ([choice] deluxe=). Its code also sets Livin' Large (0x11). It is offered
+// from Hot Date up only: the game's "mask >= 4" checks load the content Hot Date and later packs share
+// (ExpansionShared), and Deluxe's bit alone passes them. Above Hot Date it changes no numeric check (they are >= 4,
+// 0x20 and 0x40).
 static const int kDeluxe = 4;  // its index in kPacks
 static const unsigned kDeluxeBit = 1u << kDeluxe;
 static const int kDeluxeFrom = 3;  // the lowest level with the Deluxe content: Hot Date
@@ -60,7 +61,7 @@ static const int kAllLevel = kAllPacks - 1;
 // the kPacks index of the last pack of a level (1 to kAllLevel)
 static int LevelPack(int level) { return level - 1 + (level > kDeluxe ? 1 : 0); }
 
-// the window's list entry for a level
+// a level's name for the log
 static std::wstring LevelText(int level) {
     if (level <= 0) return L"Base game only";
     if (level >= kAllLevel) return L"All packs";
@@ -152,7 +153,7 @@ static int RegistryPacks() {
     return r;
 }
 
-// the game's saves: <Saved Games>\Electronic Arts\The Sims 25 (copied there from the game folder's UserData* templates)
+// the game's saves folder (copied there from the game folder's UserData* templates)
 static std::wstring SavesDir() {
     PWSTR p = nullptr;
     std::wstring s;
@@ -238,9 +239,6 @@ static const wchar_t* FindOptionSlot(const std::vector<BYTE>& f, OptionSlot* o) 
     return nullptr;
 }
 
-// The suspended game: its entry for "crashtest" pointed at "ep". The entry holds the address of "crashtest" for the
-// base the image sits at, or for its preferred base if not relocated yet (then the loader relocates "ep" alike).
-// nullptr, or why not.
 // the address a process's exe sits at (its PEB's ImageBaseAddress), 0 if it cannot be read
 static DWORD ImageBase(HANDLE process) {
     PROCESS_BASIC_INFORMATION pbi = {};
@@ -252,6 +250,9 @@ static DWORD ImageBase(HANDLE process) {
     return base;
 }
 
+// The game, before its code runs: its entry for "crashtest" pointed at "ep". The entry holds the address of
+// "crashtest" for the base the image sits at, or for its preferred base if not relocated yet (then the loader relocates
+// "ep" alike). nullptr, or why not.
 static const wchar_t* AllowEpOption(HANDLE process, const OptionSlot& o) {
     const DWORD base = ImageBase(process);
     if (!base) return L"the game's image base could not be read";

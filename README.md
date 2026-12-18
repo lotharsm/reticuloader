@@ -11,6 +11,7 @@
 Reticuloader lets The Sims Legacy Collection (Steam, Windows) start with fewer expansion packs, for example the base
 game only. It is a small DLL next to the game: there is nothing to launch, and you choose the packs in a text file.
 With Unleashed left out, the base game shows the original neighbourhood again (the 1.0 picture, houses at full size).
+Tested with game version 1.10.7 (see [Tested game versions](TECHNICAL.md#tested-game-versions)).
 
 ## Install
 

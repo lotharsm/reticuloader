@@ -124,7 +124,8 @@ static void PackTest(const wchar_t* simsExe) {
 }
 
 // A list like the game's: pointers in .data to strings in .rdata, with relocations. lotest --child exits 0 if its entry
-// points at "ep_t": the parent started it suspended and let AllowEpOption change it first, as Reticuloader does.
+// points at "ep_t": the parent started it suspended and let AllowEpOption change it before its code ran, as
+// Reticuloader does from DllMain.
 static const char kOptCrash[] = "crashtest_t", kOptEp[] = "ep_t";
 static const char* volatile g_opt[2] = {"skip_intro_t", kOptCrash};
 

@@ -1,7 +1,7 @@
 // Reticuloader (dwmapi.dll): chooses the expansion packs The Sims Legacy Collection starts with. Placed next to
 // Sims.exe, it is loaded as the game's dwmapi.dll, passes every dwmapi function on to the system's, and reads the choice
 // from reticuloader.ini next to Sims.exe:
-//   [choice] up_to = base | ll | hp | hd | vc | ul | ss | all   (missing or empty: all packs, nothing is changed)
+//   [choice] up_to = base | ll | hp | hd | vc | ul | ss | all   (missing or empty: stopped, but see level=)
 //            deluxe = 1 | 0                                     (the Deluxe content, from hd up; 1 if missing)
 // Never fewer packs than the game has run with (packs.h, UsedPacks): the choice is raised to those, with a log line.
 //
@@ -88,7 +88,7 @@ static std::wstring g_dir, g_ini, g_log;  // the game's folder, reticuloader.ini
 static unsigned g_mask = 0xFF;            // the mask the game starts with
 static const char* g_lineA;               // the command lines with -ep (never freed: the game keeps them)
 static const wchar_t* g_lineW;
-static const wchar_t* g_fail;  // set at DllMain: the game must not run (the reason), stopped at its command line
+static const wchar_t* g_fail;  // why the game must not run, set at DllMain (see Stop)
 static volatile LONG g_served = 0, g_late = 0, g_stopping = 0;
 static decltype(&GetCommandLineA) g_nextA;
 static decltype(&GetCommandLineW) g_nextW;
@@ -256,7 +256,7 @@ static const wchar_t* Setup() {
     for (wchar_t c : option) optionA += (char)c;
     g_lineA = _strdup((std::string(GetCommandLineA()) + " " + optionA).c_str());
     if (!g_lineW || !g_lineA) return L"out of memory.";
-    // the display hook checks that the option arrived (every mask below all packs) and patches the code
+    // the display hooks (Late), for every mask below all packs
     const bool dev = Hook("user32.dll", "EnumDisplayDevicesA", (void*)&HookEnumDisplayDevicesA, &g_nextDev);
     const bool set = Hook("user32.dll", "EnumDisplaySettingsA", (void*)&HookEnumDisplaySettingsA, &g_nextSet);
     if (!dev && !set)
@@ -280,7 +280,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         DeleteFileW(g_log.c_str());
         g_fail = Setup();
         if (!g_fail && g_mask == 0xFF) return TRUE;
-        // the command-line hooks carry the option, or (g_fail) stop the game outside the loader lock
+        // the command-line hooks carry the option, or stop the game (g_fail)
         if (!Hook("kernel32.dll", "GetCommandLineA", (void*)&HookGetCommandLineA, &g_nextA) ||
             !Hook("kernel32.dll", "GetCommandLineW", (void*)&HookGetCommandLineW, &g_nextW)) {
             Log(L"NOT started: Sims.exe's GetCommandLineA/W imports could not be hooked%ls%ls", g_fail ? L"; and: " : L"",

@@ -141,6 +141,31 @@ normally, Reticuloader compares `SIMS_GAME_EDITION` with the mask chosen and wri
 Not covered: saves played with more packs on another computer and brought here (Steam Cloud, a copy) without that
 computer's registry value. Only reading the saves themselves could find those packs.
 
+## Tested game versions
+
+Everything that relies on the game's own executable, and the `Sims.exe` builds it was tested on. A build is named by
+its file version, PE header values and hash (the same values Reticulayer's proxy writes as the second line of its
+`reticulayer_proxy.log`):
+
+| Build | File version | PE time stamp | Image size | File size (bytes) | Steam DRM wrapper | SHA-256 of `Sims.exe` |
+|---|---|---|---|---|---|---|
+| A | 1.10.7 (Steam) | 0x67E72E1B | 0x702000 | 7 125 288 | yes | `B7C8765ED2383CBDA8C047694D54A21D97895C8DAE57DCC87716CA6E78B342E3` |
+
+| Part | Relies on | Build A |
+|---|---|---|
+| start option list (`crashtest` points at `ep`) | the 26 option names in `.rdata` and their pointers in `.data` (entry at +0x651F0C) | found by `lotest` on the file; in a copy of the game: every level above started with its mask (2026-12-14) |
+| command-line hooks | `GetCommandLineA` / `GetCommandLineW` in the import table, read once by the C runtime | in a copy of the game (2026-12-14) |
+| neighbourhood window without Unleashed | the jump around its creation (+0x61BAD) | in a copy of the game: `base` reaches the neighbourhood (2026-12-14) |
+| river sound without Makin' Magic | its three uses (+0x20153C, +0x2019AA, +0x201A29) | in a copy of the game: `base` reaches the neighbourhood (2026-12-14) |
+| 1.0 neighbourhood pictures | the 14 picture ids (+0xA530B to +0xA53FC) | in a copy of the game: the 1.0 neighbourhood, houses on the 1.0 lots (2026-12-14) |
+| house sizes 1-10 | one byte in the house picture loader (+0x2D1CA) | in a copy of the game: full size (2026-12-14) |
+| pack mask (bits, the game's numeric checks; `kDeluxeFrom`) | how the game's code reads the mask (no patch) | read from the code only; `vc` with `deluxe=1` gave mask 31 in a copy (2026-12-14) |
+| SimsModLoader call | a `ret` byte in `.text`, the `winmm` import `timeGetTime` | not tested with SimsModLoader (see [Not tested](#not-tested)) |
+
+Offsets are from the image base. A newly tested build gets its own row in the first table and its own column in the
+second. A part a choice needs that is not found on a build stops the game with the reason (see the guard above),
+since the game would otherwise run with every pack or crash in the neighbourhood.
+
 ## Build and test
 
 `build.bat` builds `out\dwmapi.dll` and `out\lotest.exe` with MSVC (Visual Studio 2017 or newer, or the Build
